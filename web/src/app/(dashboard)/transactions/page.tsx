@@ -7,8 +7,7 @@ import {
   TransactionFilters,
   type DateRangeFilter,
   type SortOption,
-  type StatusFilter,
-  type TypeFilter,
+  type TransactionFilter,
 } from "@/components/transactions/transaction-filters";
 import { TransactionDetailsDialog } from "@/components/transactions/transaction-details-dialog";
 import { TransactionPagination } from "@/components/transactions/transaction-pagination";
@@ -155,13 +154,18 @@ const transactions: Transaction[] = [
 const REFERENCE_DATE = new Date("2026-11-29T23:59:59.000Z").getTime();
 const PAGE_SIZE = 8;
 
+function escapeCsv(value: string | number) {
+  const text = String(value);
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
 export default function TransactionsPage() {
   const [search, setSearch] = useState("");
-  const [type, setType] = useState<TypeFilter>("all");
-  const [status, setStatus] = useState<StatusFilter>("all");
+  const [filter, setFilter] = useState<TransactionFilter>("all");
   const [dateRange, setDateRange] = useState<DateRangeFilter>("all");
   const [sort, setSort] = useState<SortOption>("newest");
   const [page, setPage] = useState(1);
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [selectedTransaction, setSelectedTransaction] =
     useState<Transaction | null>(null);
 
@@ -181,11 +185,26 @@ export default function TransactionsPage() {
           return false;
         }
 
-        if (type !== "all" && transaction.type !== type) {
+        if (filter === "credit" && transaction.type !== "credit") {
           return false;
         }
 
-        if (status !== "all" && transaction.status !== status) {
+        if (filter === "debit" && transaction.type !== "debit") {
+          return false;
+        }
+
+        if (filter === "pending" && transaction.status !== "Pending") {
+          return false;
+        }
+
+        if (filter === "failed" && transaction.status !== "Failed") {
+          return false;
+        }
+
+        if (
+          filter === "successful" &&
+          transaction.status !== "Success"
+        ) {
           return false;
         }
 
@@ -204,7 +223,7 @@ export default function TransactionsPage() {
         if (sort === "lowest") return a.amount - b.amount;
         return bTime - aTime;
       });
-  }, [search, type, status, dateRange, sort]);
+  }, [search, filter, dateRange, sort]);
 
   const totalPages = Math.max(1, Math.ceil(filteredTransactions.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -215,27 +234,67 @@ export default function TransactionsPage() {
 
   function updateSearch(value: string) {
     setSearch(value);
+    setExportMessage(null);
     setPage(1);
   }
 
-  function updateType(value: TypeFilter) {
-    setType(value);
-    setPage(1);
-  }
-
-  function updateStatus(value: StatusFilter) {
-    setStatus(value);
+  function updateFilter(value: TransactionFilter) {
+    setFilter(value);
+    setExportMessage(null);
     setPage(1);
   }
 
   function updateDateRange(value: DateRangeFilter) {
     setDateRange(value);
+    setExportMessage(null);
     setPage(1);
   }
 
   function updateSort(value: SortOption) {
     setSort(value);
+    setExportMessage(null);
     setPage(1);
+  }
+
+  function handleExport() {
+    if (filteredTransactions.length === 0) {
+      setExportMessage("No transactions to export for the current view.");
+      return;
+    }
+
+    const header = [
+      "Transaction ID",
+      "Description",
+      "Type",
+      "Amount (INR)",
+      "Status",
+      "Date",
+    ];
+    const rows = filteredTransactions.map((transaction) => [
+      transaction.id,
+      transaction.description,
+      transaction.type,
+      transaction.amount,
+      transaction.status,
+      transaction.date,
+    ]);
+    const csv = [header, ...rows]
+      .map((row) => row.map(escapeCsv).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = `transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+
+    setExportMessage(
+      `Exported ${filteredTransactions.length} transaction${filteredTransactions.length === 1 ? "" : "s"} to CSV.`,
+    );
   }
 
   return (
@@ -270,14 +329,14 @@ export default function TransactionsPage() {
             <TransactionFilters
               search={search}
               onSearchChange={updateSearch}
-              type={type}
-              onTypeChange={updateType}
-              status={status}
-              onStatusChange={updateStatus}
+              filter={filter}
+              onFilterChange={updateFilter}
               dateRange={dateRange}
               onDateRangeChange={updateDateRange}
               sort={sort}
               onSortChange={updateSort}
+              onExport={handleExport}
+              exportMessage={exportMessage}
             />
 
             <TransactionTable

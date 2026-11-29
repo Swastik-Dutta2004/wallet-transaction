@@ -1,8 +1,6 @@
-"use client";
-
 import { cn } from "cn";
-import { ArrowLeftRight, Plus, WalletMinimal } from "lucide-react";
-import { useState } from "react";
+import { Plus, ReceiptText, WalletMinimal } from "lucide-react";
+import Link from "next/link";
 import {
   Card,
   CardContent,
@@ -10,64 +8,32 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { MoneyDialog } from "./money-dialog";
 
-type ActionId = "add" | "transfer" | "withdraw";
-
-interface WalletAction {
-  id: ActionId;
-  label: string;
-  hint: string;
-  icon: typeof Plus;
-  dialogTitle: string;
-  dialogDescription: string;
-}
-
-const actions: WalletAction[] = [
+const actions = [
   {
     id: "add",
     label: "Add Money",
     hint: "Move funds into this wallet.",
+    href: "/add-money",
     icon: Plus,
-    dialogTitle: "Add money",
-    dialogDescription: "Enter an amount to preview adding money to this wallet.",
   },
   {
-    id: "transfer",
-    label: "Transfer",
-    hint: "Send funds to another wallet.",
-    icon: ArrowLeftRight,
-    dialogTitle: "Transfer money",
-    dialogDescription: "Enter an amount to preview a wallet transfer.",
+    id: "transactions",
+    label: "Transactions",
+    hint: "Review your wallet activity.",
+    href: "/transactions",
+    icon: ReceiptText,
   },
   {
     id: "withdraw",
     label: "Withdraw",
     hint: "Move funds out of this wallet.",
+    href: "/withdraw",
     icon: WalletMinimal,
-    dialogTitle: "Withdraw money",
-    dialogDescription: "Enter an amount to preview a withdrawal.",
   },
-];
-
-const formatINR = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-  maximumFractionDigits: 2,
-});
-
-function formatPreviewAmount(amount: string) {
-  const parsed = Number(amount);
-  if (Number.isFinite(parsed) && parsed > 0) {
-    return formatINR.format(parsed);
-  }
-  return `₹${amount}`;
-}
+] as const;
 
 export function WalletActions() {
-  const [activeAction, setActiveAction] = useState<WalletAction | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-
   return (
     <Card>
       <CardHeader>
@@ -81,13 +47,9 @@ export function WalletActions() {
             const Icon = action.icon;
 
             return (
-              <button
+              <Link
                 key={action.id}
-                type="button"
-                onClick={() => {
-                  setMessage(null);
-                  setActiveAction(action);
-                }}
+                href={action.href}
                 className={cn(
                   "flex w-full items-center gap-3 rounded-lg border px-3 py-3 text-left text-sm font-medium transition-colors",
                   "hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
@@ -102,36 +64,11 @@ export function WalletActions() {
                     {action.hint}
                   </span>
                 </span>
-              </button>
+              </Link>
             );
           })}
         </div>
-
-        {message ? (
-          <p
-            role="status"
-            className="mt-4 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground"
-          >
-            {message}
-          </p>
-        ) : null}
       </CardContent>
-
-      {activeAction ? (
-        <MoneyDialog
-          open
-          title={activeAction.dialogTitle}
-          description={activeAction.dialogDescription}
-          actionLabel="Continue"
-          onClose={() => setActiveAction(null)}
-          onContinue={(amount) => {
-            setMessage(
-              `${activeAction.label} preview for ${formatPreviewAmount(amount)} is ready. No money was moved.`,
-            );
-            setActiveAction(null);
-          }}
-        />
-      ) : null}
     </Card>
   );
 }
