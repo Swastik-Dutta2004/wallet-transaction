@@ -21,7 +21,7 @@
   "scripts": {
     "dev": "nodemon --exec ts-node server.ts",
     "start": "ts-node server.ts",
-    "dev:web": "npm --prefix web run dev",
+    "dev:web": "npm --prefix web run dev -- -p 3001",
     "build:web": "npm --prefix web run build",
     "start:web": "npm --prefix web run start",
     "typecheck:web": "npm --prefix web run typecheck",

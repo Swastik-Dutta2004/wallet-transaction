@@ -7,7 +7,7 @@ import { useAuth } from "@/features/auth/context/auth-context";
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const { isAuthenticated, isLoading, user } = useAuth();
+  const { isAuthenticated, isLoading } = useAuth();
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -30,18 +30,5 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     return null;
   }
 
-  return (
-    <main className="min-h-screen bg-muted/30">
-      <header className="border-b bg-background">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-2 font-semibold">
-            <span className="size-5 rounded-full border-4 border-foreground" aria-hidden="true" />
-            Wallet
-          </div>
-          <span className="text-sm text-muted-foreground">{user?.email}</span>
-        </div>
-      </header>
-      <div className="mx-auto max-w-5xl px-6 py-10">{children}</div>
-    </main>
-  );
+  return <>{children}</>;
 }
