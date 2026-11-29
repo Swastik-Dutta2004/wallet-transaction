@@ -19,6 +19,13 @@ The existing backend `dev` and `start` scripts are unchanged.
 web/
 ├── src/
 │   ├── app/
+│   │   ├── (auth)/
+│   │   │   ├── layout.tsx
+│   │   │   ├── login/page.tsx
+│   │   │   └── register/page.tsx
+│   │   ├── (dashboard)/
+│   │   │   ├── layout.tsx
+│   │   │   └── dashboard/page.tsx
 │   │   ├── globals.css
 │   │   ├── layout.tsx
 │   │   ├── page.tsx
@@ -29,8 +36,10 @@ web/
 │   │   └── env.ts
 │   ├── features/
 │   │   └── auth/
-│   │       └── context/
-│   │           └── auth-context.tsx
+│   │       ├── api.ts
+│   │       ├── schemas.ts
+│   │       ├── components/password-input.tsx
+│   │       └── context/auth-context.tsx
 │   ├── lib/
 │   │   ├── axios.ts
 │   │   ├── query-client.ts
@@ -60,8 +69,7 @@ web/
 
 These folders are intentionally not created yet because no files are needed at this stage:
 
-- `src/app/(auth)/login`, `src/app/(auth)/register`
-- `src/app/(dashboard)/dashboard`, `wallet`, `transactions`, `payments`
+- `src/app/(dashboard)/wallet`, `transactions`, `payments`
 - `src/app/payment/result`
 - `src/components/layout`, `src/components/shared`
 - `src/features/wallet`, `payments`, `transactions`
@@ -73,9 +81,6 @@ They are documented here so the intended shape is explicit without adding empty 
 
 The backend returns the JWT as a top-level `token` field in the login response body and returns the user under `userModel` (not `user`). Protected routes expect `Authorization: Bearer <token>`. There is no cookie usage, refresh flow, or server-side logout endpoint in the current backend.
 
-This frontend foundation therefore:
+The implemented auth flow uses `sessionStorage` for the current bearer-token session. This is not HttpOnly-cookie security: the token is JavaScript-accessible and would be exposed by an XSS flaw. There is no refresh-token flow and no server-side logout endpoint.
 
-- does not assume cookies or `localStorage`;
-- keeps auth state in memory only for now;
-- does not call login/register or persist tokens;
-- provides `setSession()` so a future auth flow can attach the bearer token to the Axios instance without scattering auth logic through components.
+Backend CORS is restricted to the `FRONTEND_ORIGIN` environment variable. Set it to the frontend origin (for example the local Next.js origin) before making cross-origin requests.

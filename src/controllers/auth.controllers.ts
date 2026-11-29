@@ -123,7 +123,7 @@ export const loginUser = async (
 
         if (!findUser) {
             res.status(401).json({
-                message: "Email ID not found."
+                message: "Invalid email or password."
             });
             return;
         }
@@ -135,7 +135,7 @@ export const loginUser = async (
 
         if (!isCorrectPassword) {
             res.status(401).json({
-                message: "Given wrong password."
+                message: "Invalid email or password."
             });
             return;
         }

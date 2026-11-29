@@ -18,6 +18,46 @@ app.use(
     })
 );
 
+// Allow only the configured frontend origin. There is no credential-based auth,
+// so no Access-Control-Allow-Credentials header is needed.
+const allowedFrontendOrigin = process.env.FRONTEND_ORIGIN;
+
+app.use((req, res, next) => {
+    const existingVary = res.getHeader("Vary");
+    const varyValues: string[] =
+        existingVary === undefined
+            ? []
+            : Array.isArray(existingVary)
+                ? existingVary.map(String)
+                : [String(existingVary)];
+
+    if (!varyValues.some((value) => value.trim().toLowerCase() === "origin")) {
+        varyValues.push("Origin");
+        res.setHeader("Vary", varyValues.join(", "));
+    }
+
+    const origin = req.headers.origin;
+
+    if (!allowedFrontendOrigin || !origin || origin !== allowedFrontendOrigin) {
+        next();
+        return;
+    }
+
+    res.setHeader("Access-Control-Allow-Origin", allowedFrontendOrigin);
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader(
+        "Access-Control-Allow-Headers",
+        "Content-Type, Authorization, Idempotency-Key"
+    );
+
+    if (req.method === "OPTIONS") {
+        res.status(204).end();
+        return;
+    }
+
+    next();
+});
+
 app.use("/api/auth", authRoutes)
 app.use("/api/wallet", walletRouter)
 
