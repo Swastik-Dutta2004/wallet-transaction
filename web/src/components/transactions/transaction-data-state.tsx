@@ -41,7 +41,7 @@ export function TransactionDataState({
     );
   }
 
-  if (query.isError) {
+  if (query.isError && !query.data) {
     return (
       <Alert variant="destructive">
         <AlertDescription className="space-y-3">
@@ -65,7 +65,10 @@ export function TransactionDataState({
       {children({
         transactions: query.transactions,
         hasMore: Boolean(query.hasNextPage),
-        fetchNextPage: () => query.fetchNextPage().then(() => undefined),
+        fetchNextPage: () =>
+          query
+            .fetchNextPage({ cancelRefetch: false, throwOnError: true })
+            .then(() => undefined),
         isFetchingNextPage: query.isFetchingNextPage,
       })}
     </>

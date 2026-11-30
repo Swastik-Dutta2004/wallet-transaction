@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { Topbar } from "@/components/dashboard/topbar";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import {
   TransactionDataState,
   type TransactionData,
@@ -19,6 +21,7 @@ import { TransactionSummary } from "@/components/transactions/transaction-summar
 import { TransactionTable } from "@/components/transactions/transaction-table";
 import type { Transaction } from "@/components/transactions/types";
 import { WalletDataState } from "@/components/wallet/wallet-data-state";
+import { getTransactionsErrorMessage } from "@/features/transactions/api";
 
 const profile = {
   name: "Aarav Sharma",
@@ -48,6 +51,8 @@ function TransactionsContent({
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [selectedTransaction, setSelectedTransaction] =
     useState<Transaction | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<unknown>(null);
+  const loadingMoreRef = useRef(false);
 
   const filteredTransactions = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -102,46 +107,60 @@ function TransactionsContent({
       });
   }, [search, filter, dateRange, sort, transactions]);
 
-  const loadedPages = Math.max(1, Math.ceil(filteredTransactions.length / PAGE_SIZE));
-  const totalPages = loadedPages + (hasMore ? 1 : 0);
+  const totalPages = Math.max(1, Math.ceil(filteredTransactions.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const visibleTransactions = filteredTransactions.slice(
     (currentPage - 1) * PAGE_SIZE,
     currentPage * PAGE_SIZE,
   );
+  const showLoadMore = hasMore && currentPage >= totalPages;
 
   function handlePageChange(nextPage: number) {
-    if (nextPage < 1) return;
-
-    if (nextPage > loadedPages && hasMore && !isFetchingNextPage) {
-      void fetchNextPage().then(() => setPage(nextPage));
-      return;
+    if (nextPage >= 1 && nextPage <= totalPages) {
+      setPage(nextPage);
     }
+  }
 
-    setPage(nextPage);
+  async function handleLoadMore() {
+    if (!hasMore || isFetchingNextPage || loadingMoreRef.current) return;
+
+    loadingMoreRef.current = true;
+    setLoadMoreError(null);
+
+    try {
+      await fetchNextPage();
+    } catch (error) {
+      setLoadMoreError(error);
+    } finally {
+      loadingMoreRef.current = false;
+    }
   }
 
   function updateSearch(value: string) {
     setSearch(value);
     setExportMessage(null);
+    setLoadMoreError(null);
     setPage(1);
   }
 
   function updateFilter(value: TransactionFilter) {
     setFilter(value);
     setExportMessage(null);
+    setLoadMoreError(null);
     setPage(1);
   }
 
   function updateDateRange(value: DateRangeFilter) {
     setDateRange(value);
     setExportMessage(null);
+    setLoadMoreError(null);
     setPage(1);
   }
 
   function updateSort(value: SortOption) {
     setSort(value);
     setExportMessage(null);
+    setLoadMoreError(null);
     setPage(1);
   }
 
@@ -214,12 +233,49 @@ function TransactionsContent({
           onViewDetails={setSelectedTransaction}
         />
 
-        <TransactionPagination
-          currentPage={currentPage}
-          totalPages={totalPages}
-          onPageChange={handlePageChange}
-          loadingNext={isFetchingNextPage}
-        />
+        {filteredTransactions.length > 0 ? (
+          <TransactionPagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={handlePageChange}
+          />
+        ) : null}
+
+        {showLoadMore ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card px-4 py-3">
+            <p className="text-sm text-muted-foreground">
+              {filteredTransactions.length === 0
+                ? "No matching transactions in the loaded results. Load more to keep searching."
+                : "You have reached the end of the loaded matches. Load more to continue."}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void handleLoadMore()}
+              disabled={isFetchingNextPage}
+            >
+              {isFetchingNextPage ? "Loading more..." : "Load more transactions"}
+            </Button>
+          </div>
+        ) : null}
+
+        {loadMoreError ? (
+          <Alert variant="destructive">
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+              <span>{getTransactionsErrorMessage(loadMoreError)}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void handleLoadMore()}
+                disabled={isFetchingNextPage}
+              >
+                Retry
+              </Button>
+            </AlertDescription>
+          </Alert>
+        ) : null}
       </div>
 
       {selectedTransaction ? (
