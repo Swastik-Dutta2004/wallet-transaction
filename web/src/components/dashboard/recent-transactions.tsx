@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/card";
 
 export type TransactionType = "credit" | "debit";
-export type TransactionStatus = "Completed" | "Pending" | "Failed";
+export type TransactionStatus = "Success" | "Pending" | "Failed";
 
 export interface RecentTransaction {
   id: string;
@@ -38,7 +38,7 @@ const formatDate = new Intl.DateTimeFormat("en-IN", {
 });
 
 function statusClass(status: TransactionStatus) {
-  if (status === "Completed") return "bg-emerald-500/10 text-emerald-700";
+  if (status === "Success") return "bg-emerald-500/10 text-emerald-700";
   if (status === "Pending") return "bg-amber-500/10 text-amber-700";
   return "bg-destructive/10 text-destructive";
 }

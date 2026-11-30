@@ -9,40 +9,90 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import type { DisplayTransaction } from "@/features/transactions/api";
 
 type Range = "7 days" | "30 days" | "90 days";
 
 const ranges: Range[] = ["7 days", "30 days", "90 days"];
+const DAY_MS = 24 * 60 * 60 * 1000;
+const REFERENCE_TIME = Date.now();
 
-const activity: Record<Range, { label: string; value: number }[]> = {
-  "7 days": [
-    { label: "M", value: 42 },
-    { label: "T", value: 58 },
-    { label: "W", value: 36 },
-    { label: "T", value: 71 },
-    { label: "F", value: 54 },
-    { label: "S", value: 82 },
-    { label: "S", value: 64 },
-  ],
-  "30 days": [
-    { label: "W1", value: 48 },
-    { label: "W2", value: 63 },
-    { label: "W3", value: 41 },
-    { label: "W4", value: 76 },
-  ],
-  "90 days": [
-    { label: "Apr", value: 39 },
-    { label: "May", value: 52 },
-    { label: "Jun", value: 47 },
-    { label: "Jul", value: 68 },
-    { label: "Aug", value: 61 },
-    { label: "Sep", value: 79 },
-  ],
-};
+interface Bar {
+  label: string;
+  value: number;
+}
 
-export function WalletActivity() {
+function getLabel(
+  range: Range,
+  index: number,
+  bucketCount: number,
+  now: number,
+  bucketDays: number,
+) {
+  if (now === 0) {
+    if (range === "7 days") return ["M", "T", "W", "T", "F", "S", "S"][index];
+    if (range === "30 days") return `W${index + 1}`;
+    return `P${index + 1}`;
+  }
+
+  if (range === "7 days") {
+    return new Date(now - (6 - index) * DAY_MS).toLocaleDateString("en-IN", {
+      weekday: "short",
+    });
+  }
+
+  if (range === "30 days") return `W${index + 1}`;
+
+  return new Date(
+    now - (bucketCount - 1 - index) * bucketDays * DAY_MS,
+  ).toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
+}
+
+function buildBars(
+  transactions: DisplayTransaction[],
+  range: Range,
+  referenceTime: number,
+): Bar[] {
+  const days = range === "7 days" ? 7 : range === "30 days" ? 30 : 90;
+  const bucketDays = range === "7 days" ? 1 : range === "30 days" ? 7 : 15;
+  const bucketCount = Math.ceil(days / bucketDays);
+  const totals = Array.from({ length: bucketCount }, () => 0);
+  const now = referenceTime;
+  const start = now - days * DAY_MS;
+
+  for (const transaction of transactions) {
+    if (transaction.status !== "Success") continue;
+
+    const timestamp = new Date(transaction.date).getTime();
+    if (!Number.isFinite(timestamp) || timestamp < start || timestamp > now) {
+      continue;
+    }
+
+    const indexFromNewest = Math.min(
+      bucketCount - 1,
+      Math.floor((now - timestamp) / (bucketDays * DAY_MS)),
+    );
+    const index = bucketCount - 1 - indexFromNewest;
+
+    totals[index] += transaction.amount;
+  }
+
+  const max = Math.max(...totals, 1);
+
+  return totals.map((total, index) => ({
+    label: getLabel(range, index, bucketCount, now, bucketDays),
+    value: Math.round((total / max) * 100),
+  }));
+}
+
+interface WalletActivityProps {
+  transactions: DisplayTransaction[];
+}
+
+export function WalletActivity({ transactions }: WalletActivityProps) {
   const [range, setRange] = useState<Range>("7 days");
-  const bars = activity[range];
+  const bars = buildBars(transactions, range, REFERENCE_TIME);
+  const hasActivity = bars.some((bar) => bar.value > 0);
 
   return (
     <Card>
@@ -75,7 +125,7 @@ export function WalletActivity() {
       <CardContent>
         <div
           role="img"
-          aria-label={`Preview wallet activity for the last ${range}`}
+          aria-label={`Wallet activity for the last ${range}, based on loaded transactions`}
           className="flex h-48 items-end gap-3 rounded-lg border-b border-l px-3 pt-4"
         >
           {bars.map((bar, index) => (
@@ -101,7 +151,9 @@ export function WalletActivity() {
         </div>
 
         <p className="mt-4 text-xs text-muted-foreground">
-          Chart uses preview data. Connect reporting when the activity endpoint is available.
+          {hasActivity
+            ? "Based on successful wallet transactions loaded in this view."
+            : "No successful wallet activity in this period."}
         </p>
       </CardContent>
     </Card>

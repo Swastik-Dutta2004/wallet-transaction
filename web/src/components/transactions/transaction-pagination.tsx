@@ -6,12 +6,14 @@ interface TransactionPaginationProps {
   currentPage: number;
   totalPages: number;
   onPageChange: (page: number) => void;
+  loadingNext?: boolean;
 }
 
 export function TransactionPagination({
   currentPage,
   totalPages,
   onPageChange,
+  loadingNext = false,
 }: TransactionPaginationProps) {
   return (
     <Card>
@@ -36,10 +38,10 @@ export function TransactionPagination({
             type="button"
             variant="outline"
             size="sm"
-            disabled={currentPage >= totalPages}
+            disabled={currentPage >= totalPages || loadingNext}
             onClick={() => onPageChange(currentPage + 1)}
           >
-            Next
+            {loadingNext ? "Loading..." : "Next"}
             <ChevronRight aria-hidden="true" />
           </Button>
         </div>

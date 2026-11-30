@@ -148,7 +148,7 @@ export function TransactionFilters({
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
           <p className="text-xs text-muted-foreground">
-            Filters and export run locally against preview data.
+            Filters and export run locally against loaded wallet transactions.
           </p>
           <Button type="button" variant="outline" size="sm" onClick={onExport}>
             <Download aria-hidden="true" />

@@ -4,6 +4,10 @@ import { useMemo, useState } from "react";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { Topbar } from "@/components/dashboard/topbar";
 import {
+  TransactionDataState,
+  type TransactionData,
+} from "@/components/transactions/transaction-data-state";
+import {
   TransactionFilters,
   type DateRangeFilter,
   type SortOption,
@@ -14,144 +18,15 @@ import { TransactionPagination } from "@/components/transactions/transaction-pag
 import { TransactionSummary } from "@/components/transactions/transaction-summary";
 import { TransactionTable } from "@/components/transactions/transaction-table";
 import type { Transaction } from "@/components/transactions/types";
+import { WalletDataState } from "@/components/wallet/wallet-data-state";
 
 const profile = {
   name: "Aarav Sharma",
   email: "aarav.sharma@example.com",
 };
 
-const transactions: Transaction[] = [
-  {
-    id: "TXN-20261128-001",
-    description: "Salary credit from Hiring Desk",
-    type: "credit",
-    amount: 128000,
-    status: "Success",
-    date: "2026-11-28T09:30:00.000Z",
-  },
-  {
-    id: "TXN-20261127-014",
-    description: "Transfer to Meera Iyer",
-    type: "debit",
-    amount: 2400,
-    status: "Success",
-    date: "2026-11-27T18:15:00.000Z",
-  },
-  {
-    id: "TXN-20261127-009",
-    description: "Razorpay settlement",
-    type: "credit",
-    amount: 18750.5,
-    status: "Success",
-    date: "2026-11-27T14:05:00.000Z",
-  },
-  {
-    id: "TXN-20261126-021",
-    description: "Electricity bill payment",
-    type: "debit",
-    amount: 3120,
-    status: "Failed",
-    date: "2026-11-26T11:45:00.000Z",
-  },
-  {
-    id: "TXN-20261125-006",
-    description: "Refund from Razorpay",
-    type: "credit",
-    amount: 4450,
-    status: "Success",
-    date: "2026-11-25T16:20:00.000Z",
-  },
-  {
-    id: "TXN-20261124-018",
-    description: "UPI payment to Caffe Coffee",
-    type: "debit",
-    amount: 680,
-    status: "Success",
-    date: "2026-11-24T08:40:00.000Z",
-  },
-  {
-    id: "TXN-20261123-003",
-    description: "Client retainer",
-    type: "credit",
-    amount: 32000,
-    status: "Pending",
-    date: "2026-11-23T12:10:00.000Z",
-  },
-  {
-    id: "TXN-20261122-011",
-    description: "Wallet top-up from bank",
-    type: "credit",
-    amount: 15000,
-    status: "Success",
-    date: "2026-11-22T19:05:00.000Z",
-  },
-  {
-    id: "TXN-20261121-027",
-    description: "Subscription charge",
-    type: "debit",
-    amount: 999,
-    status: "Failed",
-    date: "2026-11-21T07:30:00.000Z",
-  },
-  {
-    id: "TXN-20261120-004",
-    description: "Transfer from Rohan Mehta",
-    type: "credit",
-    amount: 5600,
-    status: "Success",
-    date: "2026-11-20T15:50:00.000Z",
-  },
-  {
-    id: "TXN-20261119-016",
-    description: "Grocery payment",
-    type: "debit",
-    amount: 2340,
-    status: "Success",
-    date: "2026-11-19T10:15:00.000Z",
-  },
-  {
-    id: "TXN-20261118-008",
-    description: "Merchant settlement",
-    type: "credit",
-    amount: 41250.75,
-    status: "Pending",
-    date: "2026-11-18T13:25:00.000Z",
-  },
-  {
-    id: "TXN-20261117-029",
-    description: "ATM withdrawal",
-    type: "debit",
-    amount: 5000,
-    status: "Success",
-    date: "2026-11-17T17:45:00.000Z",
-  },
-  {
-    id: "TXN-20261116-012",
-    description: "Freelance payout",
-    type: "credit",
-    amount: 27500,
-    status: "Success",
-    date: "2026-11-16T11:00:00.000Z",
-  },
-  {
-    id: "TXN-20261115-025",
-    description: "Internet bill payment",
-    type: "debit",
-    amount: 1499,
-    status: "Success",
-    date: "2026-11-15T09:20:00.000Z",
-  },
-  {
-    id: "TXN-20261114-007",
-    description: "Wallet-to-wallet transfer",
-    type: "debit",
-    amount: 12000,
-    status: "Failed",
-    date: "2026-11-14T20:10:00.000Z",
-  },
-];
-
-const REFERENCE_DATE = new Date("2026-11-29T23:59:59.000Z").getTime();
+const DAY_MS = 24 * 60 * 60 * 1000;
+const REFERENCE_TIME = Date.now();
 const PAGE_SIZE = 8;
 
 function escapeCsv(value: string | number) {
@@ -159,7 +34,12 @@ function escapeCsv(value: string | number) {
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-export default function TransactionsPage() {
+function TransactionsContent({
+  transactions,
+  hasMore,
+  fetchNextPage,
+  isFetchingNextPage,
+}: TransactionData) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<TransactionFilter>("all");
   const [dateRange, setDateRange] = useState<DateRangeFilter>("all");
@@ -173,7 +53,7 @@ export default function TransactionsPage() {
     const query = search.trim().toLowerCase();
     const rangeDays =
       dateRange === "7d" ? 7 : dateRange === "30d" ? 30 : dateRange === "90d" ? 90 : 0;
-    const cutoff = REFERENCE_DATE - rangeDays * 24 * 60 * 60 * 1000;
+    const cutoff = REFERENCE_TIME - rangeDays * DAY_MS;
 
     return transactions
       .filter((transaction) => {
@@ -201,10 +81,7 @@ export default function TransactionsPage() {
           return false;
         }
 
-        if (
-          filter === "successful" &&
-          transaction.status !== "Success"
-        ) {
+        if (filter === "successful" && transaction.status !== "Success") {
           return false;
         }
 
@@ -223,14 +100,26 @@ export default function TransactionsPage() {
         if (sort === "lowest") return a.amount - b.amount;
         return bTime - aTime;
       });
-  }, [search, filter, dateRange, sort]);
+  }, [search, filter, dateRange, sort, transactions]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredTransactions.length / PAGE_SIZE));
+  const loadedPages = Math.max(1, Math.ceil(filteredTransactions.length / PAGE_SIZE));
+  const totalPages = loadedPages + (hasMore ? 1 : 0);
   const currentPage = Math.min(page, totalPages);
   const visibleTransactions = filteredTransactions.slice(
     (currentPage - 1) * PAGE_SIZE,
     currentPage * PAGE_SIZE,
   );
+
+  function handlePageChange(nextPage: number) {
+    if (nextPage < 1) return;
+
+    if (nextPage > loadedPages && hasMore && !isFetchingNextPage) {
+      void fetchNextPage().then(() => setPage(nextPage));
+      return;
+    }
+
+    setPage(nextPage);
+  }
 
   function updateSearch(value: string) {
     setSearch(value);
@@ -298,6 +187,53 @@ export default function TransactionsPage() {
   }
 
   return (
+    <>
+      <p className="mb-4 text-xs text-muted-foreground">
+        {filteredTransactions.length} of {transactions.length} loaded transactions
+        {hasMore ? " (more available)" : ""}
+      </p>
+
+      <div className="space-y-5">
+        <TransactionSummary transactions={transactions} />
+
+        <TransactionFilters
+          search={search}
+          onSearchChange={updateSearch}
+          filter={filter}
+          onFilterChange={updateFilter}
+          dateRange={dateRange}
+          onDateRangeChange={updateDateRange}
+          sort={sort}
+          onSortChange={updateSort}
+          onExport={handleExport}
+          exportMessage={exportMessage}
+        />
+
+        <TransactionTable
+          transactions={visibleTransactions}
+          onViewDetails={setSelectedTransaction}
+        />
+
+        <TransactionPagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={handlePageChange}
+          loadingNext={isFetchingNextPage}
+        />
+      </div>
+
+      {selectedTransaction ? (
+        <TransactionDetailsDialog
+          transaction={selectedTransaction}
+          onClose={() => setSelectedTransaction(null)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+export default function TransactionsPage() {
+  return (
     <div className="min-h-screen bg-background">
       <Sidebar />
 
@@ -308,8 +244,8 @@ export default function TransactionsPage() {
           userEmail={profile.email}
         />
 
-        <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
                 Transactions
@@ -318,47 +254,17 @@ export default function TransactionsPage() {
                 Search, filter and review your wallet activity.
               </p>
             </div>
-            <p className="text-xs text-muted-foreground">
-              {filteredTransactions.length} of {transactions.length} transactions
-            </p>
           </div>
 
-          <div className="space-y-5">
-            <TransactionSummary transactions={transactions} />
-
-            <TransactionFilters
-              search={search}
-              onSearchChange={updateSearch}
-              filter={filter}
-              onFilterChange={updateFilter}
-              dateRange={dateRange}
-              onDateRangeChange={updateDateRange}
-              sort={sort}
-              onSortChange={updateSort}
-              onExport={handleExport}
-              exportMessage={exportMessage}
-            />
-
-            <TransactionTable
-              transactions={visibleTransactions}
-              onViewDetails={setSelectedTransaction}
-            />
-
-            <TransactionPagination
-              currentPage={currentPage}
-              totalPages={totalPages}
-              onPageChange={setPage}
-            />
-          </div>
+          <WalletDataState>
+            {(wallet) => (
+              <TransactionDataState walletId={wallet.id} limit={100}>
+                {(data) => <TransactionsContent {...data} />}
+              </TransactionDataState>
+            )}
+          </WalletDataState>
         </main>
       </div>
-
-      {selectedTransaction ? (
-        <TransactionDetailsDialog
-          transaction={selectedTransaction}
-          onClose={() => setSelectedTransaction(null)}
-        />
-      ) : null}
     </div>
   );
 }

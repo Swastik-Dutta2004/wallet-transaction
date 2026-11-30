@@ -1,57 +1,21 @@
+"use client";
+
 import { AccountOverview } from "@/components/dashboard/account-overview";
 import { QuickActions } from "@/components/dashboard/quick-actions";
-import { RecentTransactions, type RecentTransaction } from "@/components/dashboard/recent-transactions";
+import { RecentTransactions } from "@/components/dashboard/recent-transactions";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { Topbar } from "@/components/dashboard/topbar";
 import { WalletActivity } from "@/components/dashboard/wallet-activity";
 import { WalletOverview } from "@/components/dashboard/wallet-overview";
+import { TransactionDataState } from "@/components/transactions/transaction-data-state";
+import { WalletDataState } from "@/components/wallet/wallet-data-state";
+import { walletStatusLabel } from "@/features/wallet/api";
+import { paiseToRupees } from "@/lib/money";
 
 const profile = {
   name: "Aarav Sharma",
   email: "aarav.sharma@example.com",
-  status: "Active" as const,
 };
-
-const balances = {
-  totalBalance: 184250.75,
-  availableBalance: 162770.75,
-  reservedBalance: 21480,
-};
-
-const transactions: RecentTransaction[] = [
-  {
-    id: "txn_1",
-    description: "Salary credit from Hiring Desk",
-    amount: 128000,
-    type: "credit",
-    status: "Completed",
-    date: "2026-11-28T09:30:00.000Z",
-  },
-  {
-    id: "txn_2",
-    description: "Transfer to Meera Iyer",
-    amount: 2400,
-    type: "debit",
-    status: "Completed",
-    date: "2026-11-27T18:15:00.000Z",
-  },
-  {
-    id: "txn_3",
-    description: "Razorpay settlement",
-    amount: 18750.5,
-    type: "credit",
-    status: "Pending",
-    date: "2026-11-27T14:05:00.000Z",
-  },
-  {
-    id: "txn_4",
-    description: "Electricity bill payment",
-    amount: 3120,
-    type: "debit",
-    status: "Failed",
-    date: "2026-11-26T11:45:00.000Z",
-  },
-];
 
 export default function DashboardPage() {
   return (
@@ -61,8 +25,8 @@ export default function DashboardPage() {
       <div className="lg:pl-64">
         <Topbar title="Dashboard" userName={profile.name} userEmail={profile.email} />
 
-        <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
                 Good afternoon, Aarav
@@ -71,21 +35,43 @@ export default function DashboardPage() {
                 Here is what moved in your wallet today.
               </p>
             </div>
-            <p className="text-xs text-muted-foreground">Last synced 4 minutes ago</p>
+            <p className="text-xs text-muted-foreground">
+              Balances are loaded from your wallet.
+            </p>
           </div>
 
-          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-            <div className="space-y-5">
-              <WalletOverview {...balances} />
-              <WalletActivity />
-              <RecentTransactions transactions={transactions} />
-            </div>
+          <WalletDataState>
+            {(wallet) => (
+              <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+                <div className="space-y-5">
+                  <WalletOverview
+                    totalBalance={paiseToRupees(wallet.balance)}
+                    availableBalance={paiseToRupees(wallet.availableBalance)}
+                    reservedBalance={paiseToRupees(wallet.reservedBalance)}
+                  />
+                  <TransactionDataState walletId={wallet.id} limit={100}>
+                    {(data) => (
+                      <>
+                        <WalletActivity transactions={data.transactions} />
+                        <RecentTransactions
+                          transactions={data.transactions.slice(0, 4)}
+                        />
+                      </>
+                    )}
+                  </TransactionDataState>
+                </div>
 
-            <aside className="space-y-5">
-              <QuickActions />
-              <AccountOverview name={profile.name} email={profile.email} status={profile.status} />
-            </aside>
-          </div>
+                <aside className="space-y-5">
+                  <QuickActions />
+                  <AccountOverview
+                    name={profile.name}
+                    email={profile.email}
+                    status={walletStatusLabel(wallet.status)}
+                  />
+                </aside>
+              </div>
+            )}
+          </WalletDataState>
         </main>
       </div>
     </div>
