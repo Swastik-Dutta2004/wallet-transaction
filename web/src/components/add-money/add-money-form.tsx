@@ -1,8 +1,16 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
-import { ArrowRight, CreditCard, Landmark, Smartphone } from "lucide-react";
-import { useState } from "react";
+import {
+  ArrowRight,
+  CreditCard,
+  Landmark,
+  LoaderCircle,
+  Smartphone,
+} from "lucide-react";
+import { useRef, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -13,20 +21,47 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { env } from "@/config/env";
+import {
+  createRazorpayOrder,
+  getAddMoneyErrorMessage,
+  verifyRazorpayPayment,
+  type RazorpayOrder,
+} from "@/features/add-money/api";
+import {
+  loadRazorpayCheckout,
+  type RazorpayCheckoutMethod,
+} from "@/lib/razorpay";
 
 type PaymentMethod = "upi" | "cards" | "netbanking";
 
 interface AddMoneyFormProps {
   currentBalance: number;
+  userName: string;
+  userEmail: string;
 }
 
 const quickAmounts = [1000, 5000, 10000, 25000];
 
 const paymentMethods = [
-  { id: "upi", label: "UPI", hint: "Illustrative UPI ID", icon: Smartphone },
+  { id: "upi", label: "UPI", hint: "Pay with UPI in Checkout", icon: Smartphone },
   { id: "cards", label: "Cards", hint: "Debit or credit card", icon: CreditCard },
-  { id: "netbanking", label: "Net Banking", hint: "Bank account transfer", icon: Landmark },
+  {
+    id: "netbanking",
+    label: "Net Banking",
+    hint: "Pay through your bank",
+    icon: Landmark,
+  },
 ] as const;
+
+const checkoutMethodByPaymentMethod: Record<
+  PaymentMethod,
+  RazorpayCheckoutMethod
+> = {
+  upi: "upi",
+  cards: "card",
+  netbanking: "netbanking",
+};
 
 const formatINR = new Intl.NumberFormat("en-IN", {
   style: "currency",
@@ -39,10 +74,35 @@ function parseAmount(value: string) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-export function AddMoneyForm({ currentBalance }: AddMoneyFormProps) {
+function createIdempotencyKey() {
+  const cryptoApi = globalThis.crypto;
+
+  if (typeof cryptoApi.randomUUID === "function") {
+    return cryptoApi.randomUUID();
+  }
+
+  const bytes = new Uint8Array(16);
+  cryptoApi.getRandomValues(bytes);
+
+  return `add-money-${Array.from(bytes, (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("")}`;
+}
+
+export function AddMoneyForm({
+  currentBalance,
+  userName,
+  userEmail,
+}: AddMoneyFormProps) {
+  const queryClient = useQueryClient();
   const [amount, setAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("upi");
   const [message, setMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const inFlightRef = useRef(false);
+  const idempotencyKeyRef = useRef<string | null>(null);
+  const orderRef = useRef<RazorpayOrder | null>(null);
 
   const value = parseAmount(amount);
   const isValid = value > 0;
@@ -50,33 +110,165 @@ export function AddMoneyForm({ currentBalance }: AddMoneyFormProps) {
     paymentMethods.find((method) => method.id === paymentMethod) ??
     paymentMethods[0];
 
+  function resetPaymentState() {
+    idempotencyKeyRef.current = null;
+    orderRef.current = null;
+  }
+
   function updateAmount(nextAmount: string) {
     setAmount(nextAmount);
     setMessage(null);
+    setErrorMessage(null);
+    resetPaymentState();
   }
 
   function selectMethod(method: PaymentMethod) {
     setPaymentMethod(method);
     setMessage(null);
+    setErrorMessage(null);
   }
 
-  function handleContinue() {
-    if (!isValid) return;
+  async function handleContinue() {
+    if (!isValid || inFlightRef.current) return;
 
-    setMessage(
-      `${formatINR.format(value)} payment preview via ${selectedMethod.label} is ready. No payment gateway was opened.`,
-    );
+    inFlightRef.current = true;
+    setIsSubmitting(true);
+    setMessage(null);
+    setErrorMessage(null);
+
+    try {
+      if (!env.razorpayKeyId) {
+        setErrorMessage(
+          "Razorpay public key is not configured. Set NEXT_PUBLIC_RAZORPAY_KEY_ID in web/.env.local and restart the frontend.",
+        );
+        return;
+      }
+
+      if (!idempotencyKeyRef.current) {
+        idempotencyKeyRef.current = createIdempotencyKey();
+      }
+
+      let order = orderRef.current;
+
+      if (!order) {
+        const { order: createdOrder } = await createRazorpayOrder({
+          amount: value,
+          idempotencyKey: idempotencyKeyRef.current,
+        });
+        order = createdOrder;
+        orderRef.current = order;
+      }
+
+      const Razorpay = await loadRazorpayCheckout();
+
+      await new Promise<void>((resolve) => {
+        let finished = false;
+
+        const finish = () => {
+          if (finished) return;
+          finished = true;
+          resolve();
+        };
+
+        const checkout = new Razorpay({
+          key: env.razorpayKeyId,
+          amount: order.amount,
+          currency: order.currency,
+          name: "Wallet",
+          description: "Add money to wallet",
+          order_id: order.id,
+          method: checkoutMethodByPaymentMethod[paymentMethod],
+          prefill: {
+            name: userName,
+            email: userEmail,
+          },
+          theme: {
+            color: "#7c3aed",
+          },
+          modal: {
+            confirm_close: true,
+            ondismiss: () => {
+              setMessage((current) =>
+                current ??
+                "Checkout was closed before payment was completed. You can try again with the same order.",
+              );
+              finish();
+            },
+          },
+          handler: async (response) => {
+            setMessage(
+              "Payment received. Verifying with the server before crediting your wallet...",
+            );
+
+            try {
+              await verifyRazorpayPayment({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              });
+
+              setMessage(
+                `${formatINR.format(value)} added successfully. Payment ${response.razorpay_payment_id} was verified by the server.`,
+              );
+              setErrorMessage(null);
+              resetPaymentState();
+
+              void queryClient.invalidateQueries({ queryKey: ["wallet"] });
+              void queryClient.invalidateQueries({ queryKey: ["transactions"] });
+            } catch (error) {
+              setMessage(null);
+              setErrorMessage(
+                getAddMoneyErrorMessage(
+                  error,
+                  "Payment could not be verified. If your wallet was not credited, contact support with the payment ID.",
+                ),
+              );
+            } finally {
+              finish();
+            }
+          },
+        });
+
+        checkout.on("payment.failed", (response) => {
+          setMessage(null);
+          setErrorMessage(
+            response.error?.description ??
+              "The payment attempt failed. You can retry in Checkout.",
+          );
+        });
+
+        try {
+          checkout.open();
+        } catch (error) {
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : "Checkout could not be opened. Please try again.",
+          );
+          finish();
+        }
+      });
+    } catch (error) {
+      setMessage(null);
+      setErrorMessage(getAddMoneyErrorMessage(error));
+    } finally {
+      inFlightRef.current = false;
+      setIsSubmitting(false);
+    }
   }
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Add money</CardTitle>
-        <CardDescription>Preview a deposit into your wallet.</CardDescription>
+        <CardDescription>
+          Pay through Razorpay Checkout. Your wallet is credited only after the
+          server verifies the payment.
+        </CardDescription>
       </CardHeader>
 
       <CardContent className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/20 p-4 shadow-sm">
           <div>
             <p className="text-xs text-muted-foreground">Current wallet balance</p>
             <p className="mt-1 font-heading text-2xl font-semibold tabular-nums">
@@ -106,6 +298,7 @@ export function AddMoneyForm({ currentBalance }: AddMoneyFormProps) {
               placeholder="0.00"
               value={amount}
               onChange={(event) => updateAmount(event.target.value)}
+              disabled={isSubmitting}
               className="pl-7 tabular-nums"
             />
           </div>
@@ -120,6 +313,7 @@ export function AddMoneyForm({ currentBalance }: AddMoneyFormProps) {
                 type="button"
                 variant="outline"
                 size="sm"
+                disabled={isSubmitting}
                 aria-pressed={isValid && value === quickAmount}
                 onClick={() => updateAmount(String(quickAmount))}
                 className={cn(
@@ -135,7 +329,7 @@ export function AddMoneyForm({ currentBalance }: AddMoneyFormProps) {
           </div>
         </div>
 
-        <fieldset>
+        <fieldset disabled={isSubmitting}>
           <legend className="text-xs text-muted-foreground">Payment method</legend>
           <div className="mt-2 grid gap-2 sm:grid-cols-3">
             {paymentMethods.map((method) => {
@@ -168,23 +362,17 @@ export function AddMoneyForm({ currentBalance }: AddMoneyFormProps) {
             })}
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
-            Methods are illustrative preview options only.
+            The selected method is a preference; you can change it in Checkout.
           </p>
         </fieldset>
 
         <div>
           <h3 className="text-sm font-medium">Payment summary</h3>
-          <dl className="mt-3 divide-y rounded-xl border px-4">
+          <dl className="mt-3 divide-y rounded-xl border bg-muted/10 px-4 shadow-sm">
             <div className="flex items-center justify-between gap-4 py-3">
               <dt className="text-sm text-muted-foreground">Amount</dt>
               <dd className="text-sm font-medium tabular-nums">
                 {formatINR.format(value)}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-4 py-3">
-              <dt className="text-sm text-muted-foreground">Convenience fee</dt>
-              <dd className="text-sm font-medium tabular-nums">
-                {formatINR.format(0)}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-4 py-3">
@@ -198,7 +386,9 @@ export function AddMoneyForm({ currentBalance }: AddMoneyFormProps) {
               </dd>
             </div>
             <div className="flex items-center justify-between gap-4 py-3">
-              <dt className="text-sm text-muted-foreground">Balance after add</dt>
+              <dt className="text-sm text-muted-foreground">
+                Estimated balance after add
+              </dt>
               <dd className="text-sm font-medium tabular-nums">
                 {formatINR.format(currentBalance + value)}
               </dd>
@@ -215,14 +405,29 @@ export function AddMoneyForm({ currentBalance }: AddMoneyFormProps) {
           </p>
         ) : null}
 
+        {errorMessage ? (
+          <Alert variant="destructive">
+            <AlertDescription>{errorMessage}</AlertDescription>
+          </Alert>
+        ) : null}
+
         <Button
           type="button"
-          disabled={!isValid}
-          onClick={handleContinue}
+          disabled={!isValid || isSubmitting}
+          onClick={() => void handleContinue()}
           className="w-full sm:w-auto"
         >
-          Continue to Payment
-          <ArrowRight aria-hidden="true" />
+          {isSubmitting ? (
+            <>
+              <LoaderCircle className="animate-spin" aria-hidden="true" />
+              Opening Checkout...
+            </>
+          ) : (
+            <>
+              Continue to Payment
+              <ArrowRight aria-hidden="true" />
+            </>
+          )}
         </Button>
       </CardContent>
     </Card>
