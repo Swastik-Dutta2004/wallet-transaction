@@ -144,18 +144,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Nothing else to clear if storage is unavailable.
     }
-  }, []);
+
+    if (pathname !== "/login" && pathname !== "/register") {
+      router.replace("/login");
+    }
+  }, [pathname, router]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
       logout();
-      if (pathname !== "/login" && pathname !== "/register") {
-        router.replace("/login");
-      }
     });
 
     return () => setUnauthorizedHandler(null);
-  }, [logout, pathname, router]);
+  }, [logout]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
