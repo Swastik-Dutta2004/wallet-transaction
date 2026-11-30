@@ -76,7 +76,7 @@ export function TransactionSummary({ transactions }: TransactionSummaryProps) {
       <CardContent>
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {stats.map((stat) => (
-            <div key={stat.label} className="space-y-1 rounded-lg border p-3">
+            <div key={stat.label} className="space-y-1 rounded-xl border bg-muted/20 p-3 shadow-sm">
               <dt className="text-xs text-muted-foreground">{stat.label}</dt>
               <dd
                 className={cn(

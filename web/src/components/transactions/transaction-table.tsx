@@ -77,10 +77,10 @@ export function TransactionTable({
           </div>
         ) : (
           <>
-            <div className="hidden overflow-x-auto md:block">
+            <div className="hidden overflow-x-auto rounded-xl border md:block">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b text-left text-xs text-muted-foreground">
+                  <tr className="border-b bg-muted/45 text-left text-xs text-muted-foreground">
                     <th scope="col" className="pb-3 font-medium">
                       Transaction ID
                     </th>
@@ -104,7 +104,7 @@ export function TransactionTable({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody className="divide-y [&>tr]:transition-colors [&>tr:hover]:bg-muted/30">
                   {transactions.map((transaction) => (
                     <tr key={transaction.id} className="align-middle">
                       <td className="py-4 font-mono text-xs">{transaction.id}</td>
@@ -143,7 +143,7 @@ export function TransactionTable({
               </table>
             </div>
 
-            <div className="divide-y md:hidden">
+            <div className="divide-y rounded-xl border px-4 py-1 md:hidden">
               {transactions.map((transaction) => (
                 <div key={transaction.id} className="py-4 first:pt-0 last:pb-0">
                   <div className="flex items-start justify-between gap-3">

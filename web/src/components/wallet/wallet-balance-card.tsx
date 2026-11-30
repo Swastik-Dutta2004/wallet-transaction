@@ -26,8 +26,13 @@ export function WalletBalanceCard({
   status,
 }: WalletBalanceCardProps) {
   return (
-    <Card className="rounded-2xl bg-primary text-primary-foreground ring-0">
-      <CardHeader className="gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <Card className="relative overflow-hidden rounded-3xl bg-primary text-primary-foreground shadow-xl ring-1 ring-primary-foreground/10">
+      <div
+        className="pointer-events-none absolute -right-24 -top-28 size-72 rounded-full bg-emerald-300/10 blur-3xl"
+        aria-hidden="true"
+      />
+
+      <CardHeader className="relative gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <CardTitle className="text-sm font-normal text-primary-foreground/70">
             Total balance
@@ -37,7 +42,7 @@ export function WalletBalanceCard({
           </CardDescription>
         </div>
 
-        <span className="inline-flex w-fit items-center gap-2 rounded-full bg-primary-foreground/10 px-2.5 py-1 text-xs font-medium text-primary-foreground">
+        <span className="inline-flex w-fit items-center gap-2 rounded-full bg-primary-foreground/10 px-3 py-1 text-xs font-medium ring-1 ring-inset ring-primary-foreground/10">
           <span
             className={`size-1.5 rounded-full ${
               status === "Active" ? "bg-emerald-300" : "bg-amber-300"
@@ -48,25 +53,25 @@ export function WalletBalanceCard({
         </span>
       </CardHeader>
 
-      <CardContent className="pt-0">
-        <p className="font-heading text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl lg:text-6xl">
+      <CardContent className="relative pt-0">
+        <p className="font-heading text-5xl font-semibold tracking-tight tabular-nums sm:text-6xl lg:text-7xl">
           {formatINR.format(totalBalance)}
         </p>
-        <p className="mt-2 text-sm text-primary-foreground/60">
+        <p className="mt-3 text-sm text-primary-foreground/60">
           Updated 4 minutes ago
         </p>
 
-        <div className="mt-8 grid gap-6 border-t border-primary-foreground/15 pt-6 sm:grid-cols-2">
+        <div className="mt-10 grid gap-6 border-t border-primary-foreground/15 pt-6 sm:grid-cols-2">
           <div>
             <p className="text-sm text-primary-foreground/65">Available balance</p>
-            <p className="mt-1 font-heading text-2xl font-medium tabular-nums">
+            <p className="mt-1 font-heading text-2xl font-medium tracking-tight tabular-nums sm:text-3xl">
               {formatINR.format(availableBalance)}
             </p>
           </div>
 
           <div className="sm:border-l sm:border-primary-foreground/15 sm:pl-6">
             <p className="text-sm text-primary-foreground/65">Reserved balance</p>
-            <p className="mt-1 font-heading text-2xl font-medium tabular-nums">
+            <p className="mt-1 font-heading text-2xl font-medium tracking-tight tabular-nums sm:text-3xl">
               {formatINR.format(reservedBalance)}
             </p>
           </div>

@@ -21,7 +21,7 @@ export function TransactionStatusBadge({ status }: TransactionStatusBadgeProps) 
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap",
+        "inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap ring-1 ring-inset ring-foreground/5",
         statusStyles[status],
       )}
     >

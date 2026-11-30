@@ -51,8 +51,8 @@ export function WalletActions() {
                 key={action.id}
                 href={action.href}
                 className={cn(
-                  "flex w-full items-center gap-3 rounded-lg border px-3 py-3 text-left text-sm font-medium transition-colors",
-                  "hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left text-sm font-medium transition-all",
+                  "hover:border-primary/30 hover:bg-muted/60 hover:shadow-sm focus-visible:ring-3 focus-visible:ring-ring/50",
                 )}
               >
                 <span className="grid size-8 shrink-0 place-items-center rounded-md bg-secondary text-secondary-foreground">

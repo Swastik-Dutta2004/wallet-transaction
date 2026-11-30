@@ -302,8 +302,8 @@ export default function PaymentsPage() {
           userEmail={profile.email}
         />
 
-        <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
                 Payments

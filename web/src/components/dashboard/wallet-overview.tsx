@@ -37,7 +37,7 @@ export function WalletOverview({
           {formatINR.format(totalBalance)}
         </p>
         <p className="mt-2 text-sm text-muted-foreground">
-          ₹12,480 cleared into this wallet this month
+          Balances are provided by your wallet.
         </p>
 
         <div className="mt-6 grid gap-4 border-t pt-5 sm:grid-cols-2">

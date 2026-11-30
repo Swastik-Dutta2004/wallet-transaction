@@ -109,13 +109,13 @@ export function WithdrawForm({
 
       <CardContent className="space-y-6">
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border p-4">
+          <div className="rounded-xl border bg-muted/20 p-4 shadow-sm">
             <p className="text-xs text-muted-foreground">Available balance</p>
             <p className="mt-1 font-heading text-xl font-semibold tabular-nums">
               {formatINR.format(availableBalance)}
             </p>
           </div>
-          <div className="rounded-xl border p-4">
+          <div className="rounded-xl border bg-muted/20 p-4 shadow-sm">
             <p className="text-xs text-muted-foreground">Reserved balance</p>
             <p className="mt-1 font-heading text-xl font-semibold tabular-nums">
               {formatINR.format(reservedBalance)}
@@ -224,7 +224,7 @@ export function WithdrawForm({
 
         <div>
           <h3 className="text-sm font-medium">Withdrawal summary</h3>
-          <dl className="mt-3 divide-y rounded-xl border px-4">
+          <dl className="mt-3 divide-y rounded-xl border bg-muted/10 px-4 shadow-sm">
             <div className="flex items-center justify-between gap-4 py-3">
               <dt className="text-sm text-muted-foreground">Amount</dt>
               <dd className="text-sm font-medium tabular-nums">

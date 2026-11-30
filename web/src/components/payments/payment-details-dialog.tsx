@@ -46,7 +46,7 @@ export function PaymentDetailsDialog({
       onClick={(event) => {
         if (event.target === dialogRef.current) onClose();
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border bg-popover p-0 text-popover-foreground shadow-xl ring-1 ring-foreground/10 backdrop:bg-foreground/30"
+      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-3xl border bg-popover p-0 text-popover-foreground shadow-2xl ring-1 ring-border backdrop:bg-foreground/40"
     >
       <div className="p-6">
         <div className="flex items-start justify-between gap-4">

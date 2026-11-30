@@ -52,10 +52,10 @@ export function PaymentTable({ payments, onViewDetails }: PaymentTableProps) {
           </div>
         ) : (
           <>
-            <div className="hidden overflow-x-auto md:block">
+            <div className="hidden overflow-x-auto rounded-xl border md:block">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b text-left text-xs text-muted-foreground">
+                  <tr className="border-b bg-muted/45 text-left text-xs text-muted-foreground">
                     <th scope="col" className="pb-3 font-medium">
                       Description
                     </th>
@@ -82,7 +82,7 @@ export function PaymentTable({ payments, onViewDetails }: PaymentTableProps) {
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody className="divide-y [&>tr]:transition-colors [&>tr:hover]:bg-muted/30">
                   {payments.map((payment) => (
                     <tr key={payment.id} className="align-middle">
                       <td className="py-4 font-medium">{payment.description}</td>
@@ -118,7 +118,7 @@ export function PaymentTable({ payments, onViewDetails }: PaymentTableProps) {
               </table>
             </div>
 
-            <div className="divide-y md:hidden">
+            <div className="divide-y rounded-xl border px-4 py-1 md:hidden">
               {payments.map((payment) => (
                 <div key={payment.id} className="py-4 first:pt-0 last:pb-0">
                   <div className="flex items-start justify-between gap-3">

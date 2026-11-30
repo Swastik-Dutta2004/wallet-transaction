@@ -9,17 +9,19 @@ import {
 interface AccountOverviewProps {
   name: string;
   email: string;
-  status: "Active" | "Pending review" | "Suspended";
+  status: "Active" | "Frozen" | "Pending review" | "Suspended";
 }
 
 const statusClasses: Record<AccountOverviewProps["status"], string> = {
   Active: "bg-emerald-500/10 text-emerald-700",
+  Frozen: "bg-amber-500/10 text-amber-700",
   "Pending review": "bg-amber-500/10 text-amber-700",
   Suspended: "bg-destructive/10 text-destructive",
 };
 
 const statusDots: Record<AccountOverviewProps["status"], string> = {
   Active: "bg-emerald-600",
+  Frozen: "bg-amber-600",
   "Pending review": "bg-amber-600",
   Suspended: "bg-destructive",
 };
