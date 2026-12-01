@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, Plus, WalletMinimal } from "lucide-react";
+import { ArrowLeftRight, Plus, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import {
   Card,
@@ -13,7 +13,11 @@ import {
 const actions = [
   { label: "Add Money", icon: Plus, hint: "Add money form would open here." },
   { label: "Transfer", icon: ArrowLeftRight, hint: "Transfer form would open here." },
-  { label: "Withdraw", icon: WalletMinimal, hint: "Withdrawal form would open here." },
+  {
+    label: "Refund",
+    icon: RotateCcw,
+    hint: "Open the Refund page to refund a successful payment.",
+  },
 ] as const;
 
 export function QuickActions() {

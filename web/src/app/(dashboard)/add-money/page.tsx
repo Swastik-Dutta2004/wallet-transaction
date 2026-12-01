@@ -56,9 +56,19 @@ export default function AddMoneyPage() {
                       userName={profile.name}
                       userEmail={profile.email}
                     />
-                    <TransactionDataState walletId={wallet.id} limit={50}>
-                      {({ transactions }) => (
-                        <RecentDeposits transactions={transactions} />
+                    <TransactionDataState walletId={wallet.id} limit={100}>
+                      {({
+                        transactions,
+                        hasMore,
+                        fetchNextPage,
+                        isFetchingNextPage,
+                      }) => (
+                        <RecentDeposits
+                          transactions={transactions}
+                          hasMore={hasMore}
+                          onLoadMore={fetchNextPage}
+                          isFetchingMore={isFetchingNextPage}
+                        />
                       )}
                     </TransactionDataState>
                   </div>

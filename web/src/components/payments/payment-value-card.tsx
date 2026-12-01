@@ -34,7 +34,7 @@ export function PaymentValueCard({ payments }: PaymentValueCardProps) {
           Total successful payment value
         </CardTitle>
         <CardDescription className="text-primary-foreground/60">
-          Completed payments only
+          Completed payments loaded from the server
         </CardDescription>
       </CardHeader>
 

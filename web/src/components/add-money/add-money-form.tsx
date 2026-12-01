@@ -25,13 +25,16 @@ import { env } from "@/config/env";
 import {
   createRazorpayOrder,
   getAddMoneyErrorMessage,
+  getPaymentStatus,
   verifyRazorpayPayment,
   type RazorpayOrder,
+  type VerifyPaymentRequest,
 } from "@/features/add-money/api";
 import {
   loadRazorpayCheckout,
   type RazorpayCheckoutMethod,
 } from "@/lib/razorpay";
+import { paiseToRupees } from "@/lib/money";
 
 type PaymentMethod = "upi" | "cards" | "netbanking";
 
@@ -74,6 +77,14 @@ function parseAmount(value: string) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function roundToPaise(value: number) {
+  return Math.round(value * 100) / 100;
+}
+
+function hasMoreThanTwoDecimals(value: number) {
+  return Math.abs(value * 100 - Math.round(value * 100)) > 1e-6;
+}
+
 function createIdempotencyKey() {
   const cryptoApi = globalThis.crypto;
 
@@ -100,12 +111,18 @@ export function AddMoneyForm({
   const [message, setMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [pendingVerification, setPendingVerification] = useState(false);
   const inFlightRef = useRef(false);
   const idempotencyKeyRef = useRef<string | null>(null);
   const orderRef = useRef<RazorpayOrder | null>(null);
+  const pendingVerificationOrderIdRef = useRef<string | null>(null);
 
-  const value = parseAmount(amount);
-  const isValid = value > 0;
+  const rawValue = parseAmount(amount);
+  const value = roundToPaise(rawValue);
+  const hasInvalidPrecision = hasMoreThanTwoDecimals(rawValue);
+  const isValid = value > 0 && !hasInvalidPrecision;
+  const showAmountError = amount.length > 0 && !isValid;
   const selectedMethod =
     paymentMethods.find((method) => method.id === paymentMethod) ??
     paymentMethods[0];
@@ -113,6 +130,92 @@ export function AddMoneyForm({
   function resetPaymentState() {
     idempotencyKeyRef.current = null;
     orderRef.current = null;
+  }
+
+  function markPendingVerification(orderId: string | null) {
+    pendingVerificationOrderIdRef.current = orderId;
+    setPendingVerification(Boolean(orderId));
+  }
+
+  async function refreshQueries() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["wallet"] }),
+      queryClient.invalidateQueries({ queryKey: ["transactions"] }),
+    ]);
+  }
+
+  async function reconcileOrder(orderId: string, paymentId?: string) {
+    setMessage("Checking payment status with the server...");
+    setErrorMessage(null);
+
+    try {
+      const { payment } = await getPaymentStatus(orderId);
+
+      if (payment.status === "SUCCESS") {
+        await refreshQueries();
+        const paymentLabel = paymentId ? ` ${paymentId}` : "";
+
+        setMessage(
+          `${formatINR.format(paiseToRupees(payment.amount))} payment${paymentLabel} was verified by the server. Your wallet balance has been refreshed.`,
+        );
+        setErrorMessage(null);
+        markPendingVerification(null);
+        resetPaymentState();
+        return;
+      }
+
+      if (payment.status === "FAILED") {
+        markPendingVerification(null);
+        resetPaymentState();
+        setMessage(null);
+        setErrorMessage(
+          "The payment was recorded as failed. You can try again with a new order.",
+        );
+        return;
+      }
+
+      markPendingVerification(orderId);
+      setMessage(null);
+      setErrorMessage(
+        "The payment is still being processed. Check the status again before paying again.",
+      );
+    } catch (error) {
+      markPendingVerification(orderId);
+      setMessage(null);
+      setErrorMessage(
+        `Payment status could not be confirmed. Do not pay again until it is checked. ${getAddMoneyErrorMessage(error, "Try again in a moment.")}`,
+      );
+    }
+  }
+
+  async function settleVerifiedPayment(
+    payload: VerifyPaymentRequest,
+    orderId: string,
+  ) {
+    setMessage(
+      "Payment received. Verifying with the server before crediting your wallet...",
+    );
+
+    try {
+      const verification = await verifyRazorpayPayment(payload);
+
+      await refreshQueries();
+      markPendingVerification(null);
+      resetPaymentState();
+      setErrorMessage(null);
+
+      if (verification.payment) {
+        setMessage(
+          `${formatINR.format(paiseToRupees(verification.payment.amount))} added successfully. Payment ${verification.payment.paymentId} was verified by the server.`,
+        );
+      } else {
+        setMessage(
+          `Payment ${payload.razorpay_payment_id} was already verified by the server. Your wallet balance has been refreshed.`,
+        );
+      }
+    } catch (error) {
+      await reconcileOrder(orderId, payload.razorpay_payment_id);
+    }
   }
 
   function updateAmount(nextAmount: string) {
@@ -129,7 +232,26 @@ export function AddMoneyForm({
   }
 
   async function handleContinue() {
-    if (!isValid || inFlightRef.current) return;
+    if (inFlightRef.current) return;
+
+    if (pendingVerificationOrderIdRef.current) {
+      inFlightRef.current = true;
+      setIsSubmitting(true);
+      setMessage("Checking payment status with the server...");
+      setErrorMessage(null);
+
+      try {
+        await reconcileOrder(pendingVerificationOrderIdRef.current);
+      } finally {
+        inFlightRef.current = false;
+        setIsSubmitting(false);
+        setIsCheckoutOpen(false);
+      }
+
+      return;
+    }
+
+    if (!isValid) return;
 
     inFlightRef.current = true;
     setIsSubmitting(true);
@@ -163,11 +285,19 @@ export function AddMoneyForm({
 
       await new Promise<void>((resolve) => {
         let finished = false;
+        let verificationStarted = false;
+        let verificationFinished = false;
+        let paymentAttemptFailed = false;
 
         const finish = () => {
           if (finished) return;
           finished = true;
           resolve();
+        };
+
+        const finishIfVerificationIdle = () => {
+          if (verificationStarted && !verificationFinished) return;
+          finish();
         };
 
         const checkout = new Razorpay({
@@ -188,48 +318,45 @@ export function AddMoneyForm({
           modal: {
             confirm_close: true,
             ondismiss: () => {
-              setMessage((current) =>
-                current ??
-                "Checkout was closed before payment was completed. You can try again with the same order.",
-              );
-              finish();
+              if (!paymentAttemptFailed) {
+                setMessage((current) =>
+                  current ??
+                  "Checkout was closed before payment was completed. You can try again with the same order.",
+                );
+              }
+
+              finishIfVerificationIdle();
             },
           },
           handler: async (response) => {
+            verificationStarted = true;
+            paymentAttemptFailed = false;
+            setIsCheckoutOpen(false);
+            setErrorMessage(null);
             setMessage(
               "Payment received. Verifying with the server before crediting your wallet...",
             );
 
             try {
-              await verifyRazorpayPayment({
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature,
-              });
-
-              setMessage(
-                `${formatINR.format(value)} added successfully. Payment ${response.razorpay_payment_id} was verified by the server.`,
-              );
-              setErrorMessage(null);
-              resetPaymentState();
-
-              void queryClient.invalidateQueries({ queryKey: ["wallet"] });
-              void queryClient.invalidateQueries({ queryKey: ["transactions"] });
-            } catch (error) {
-              setMessage(null);
-              setErrorMessage(
-                getAddMoneyErrorMessage(
-                  error,
-                  "Payment could not be verified. If your wallet was not credited, contact support with the payment ID.",
-                ),
+              await settleVerifiedPayment(
+                {
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature,
+                },
+                order.id,
               );
             } finally {
+              verificationFinished = true;
               finish();
             }
           },
         });
 
         checkout.on("payment.failed", (response) => {
+          if (verificationStarted) return;
+
+          paymentAttemptFailed = true;
           setMessage(null);
           setErrorMessage(
             response.error?.description ??
@@ -238,6 +365,7 @@ export function AddMoneyForm({
         });
 
         try {
+          setIsCheckoutOpen(true);
           checkout.open();
         } catch (error) {
           setErrorMessage(
@@ -254,8 +382,19 @@ export function AddMoneyForm({
     } finally {
       inFlightRef.current = false;
       setIsSubmitting(false);
+      setIsCheckoutOpen(false);
     }
   }
+
+  const buttonLabel = pendingVerification
+    ? "Check payment status"
+    : isSubmitting
+      ? isCheckoutOpen
+        ? "Complete payment in Checkout..."
+        : message?.startsWith("Payment received")
+          ? "Verifying payment..."
+          : "Opening Checkout..."
+      : "Continue to Payment";
 
   return (
     <Card>
@@ -298,10 +437,15 @@ export function AddMoneyForm({
               placeholder="0.00"
               value={amount}
               onChange={(event) => updateAmount(event.target.value)}
-              disabled={isSubmitting}
+              disabled={isSubmitting || pendingVerification}
               className="pl-7 tabular-nums"
             />
           </div>
+          {showAmountError ? (
+            <p className="mt-2 text-xs text-destructive">
+              Enter an amount greater than ₹0 with at most two decimal places.
+            </p>
+          ) : null}
         </div>
 
         <div>
@@ -313,7 +457,7 @@ export function AddMoneyForm({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={isSubmitting}
+                disabled={isSubmitting || pendingVerification}
                 aria-pressed={isValid && value === quickAmount}
                 onClick={() => updateAmount(String(quickAmount))}
                 className={cn(
@@ -329,7 +473,7 @@ export function AddMoneyForm({
           </div>
         </div>
 
-        <fieldset disabled={isSubmitting}>
+        <fieldset disabled={isSubmitting || pendingVerification}>
           <legend className="text-xs text-muted-foreground">Payment method</legend>
           <div className="mt-2 grid gap-2 sm:grid-cols-3">
             {paymentMethods.map((method) => {
@@ -413,18 +557,18 @@ export function AddMoneyForm({
 
         <Button
           type="button"
-          disabled={!isValid || isSubmitting}
+          disabled={!pendingVerification && (!isValid || isSubmitting)}
           onClick={() => void handleContinue()}
           className="w-full sm:w-auto"
         >
-          {isSubmitting ? (
+          {isSubmitting || pendingVerification ? (
             <>
               <LoaderCircle className="animate-spin" aria-hidden="true" />
-              Opening Checkout...
+              {buttonLabel}
             </>
           ) : (
             <>
-              Continue to Payment
+              {buttonLabel}
               <ArrowRight aria-hidden="true" />
             </>
           )}

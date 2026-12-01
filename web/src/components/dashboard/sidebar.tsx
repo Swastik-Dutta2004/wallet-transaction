@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   LogOut,
   ReceiptText,
+  RotateCcw,
   Settings,
   Wallet,
 } from "lucide-react";
@@ -19,6 +20,7 @@ const navigation = [
   { label: "Wallet", href: "/wallet", icon: Wallet },
   { label: "Transactions", href: "/dashboard/transactions", icon: ReceiptText },
   { label: "Payments", href: "/dashboard/payments", icon: CreditCard },
+  { label: "Refund", href: "/dashboard/refund", icon: RotateCcw },
   { label: "Settings", href: "/dashboard/settings", icon: Settings },
 ] as const;
 

@@ -95,7 +95,9 @@ export function PaymentTable({ payments, onViewDetails }: PaymentTableProps) {
                       <td className="py-4 text-right font-heading font-semibold tabular-nums">
                         {formatINR.format(payment.amount)}
                       </td>
-                      <td className="py-4 text-muted-foreground">{payment.method}</td>
+                      <td className="py-4 text-muted-foreground">
+                        {payment.method ?? "Not recorded"}
+                      </td>
                       <td className="py-4">
                         <PaymentStatusBadge status={payment.status} />
                       </td>
@@ -136,7 +138,7 @@ export function PaymentTable({ payments, onViewDetails }: PaymentTableProps) {
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <PaymentStatusBadge status={payment.status} />
                     <span className="text-xs text-muted-foreground">
-                      {payment.method}
+                      {payment.method ?? "Not recorded"}
                     </span>
                     <span className="text-xs text-muted-foreground">
                       {formatDate.format(new Date(payment.createdAt))}

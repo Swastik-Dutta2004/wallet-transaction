@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -10,6 +11,9 @@ import type { DisplayTransaction } from "@/features/transactions/api";
 
 interface RecentDepositsProps {
   transactions: DisplayTransaction[];
+  hasMore?: boolean;
+  onLoadMore?: () => Promise<void>;
+  isFetchingMore?: boolean;
 }
 
 const formatINR = new Intl.NumberFormat("en-IN", {
@@ -24,7 +28,12 @@ const formatDate = new Intl.DateTimeFormat("en-IN", {
   year: "numeric",
 });
 
-export function RecentDeposits({ transactions }: RecentDepositsProps) {
+export function RecentDeposits({
+  transactions,
+  hasMore = false,
+  onLoadMore,
+  isFetchingMore = false,
+}: RecentDepositsProps) {
   const deposits = transactions
     .filter((transaction) => transaction.type === "credit")
     .slice(0, 5);
@@ -32,11 +41,13 @@ export function RecentDeposits({ transactions }: RecentDepositsProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Recent deposits</CardTitle>
-        <CardDescription>Latest credits into this wallet.</CardDescription>
+        <CardTitle>Recent credits</CardTitle>
+        <CardDescription>
+          Newest credits recorded for this wallet, including transfers and refunds.
+        </CardDescription>
       </CardHeader>
 
-      <CardContent>
+      <CardContent className="space-y-4">
         {deposits.length === 0 ? (
           <p className="py-6 text-sm text-muted-foreground">
             No credits have been recorded for this wallet yet.
@@ -69,6 +80,18 @@ export function RecentDeposits({ transactions }: RecentDepositsProps) {
             ))}
           </ul>
         )}
+
+        {hasMore && deposits.length < 5 && onLoadMore ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void onLoadMore()}
+            disabled={isFetchingMore}
+          >
+            {isFetchingMore ? "Loading more..." : "Load more credits"}
+          </Button>
+        ) : null}
       </CardContent>
     </Card>
   );

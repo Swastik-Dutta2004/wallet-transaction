@@ -100,7 +100,9 @@ export function PaymentDetailsDialog({
           </div>
           <div className="flex items-start justify-between gap-4 py-3">
             <dt className="shrink-0 text-sm text-muted-foreground">Method</dt>
-            <dd className="text-right text-sm font-medium">{payment.method}</dd>
+            <dd className="text-right text-sm font-medium">
+              {payment.method ?? "Not recorded"}
+            </dd>
           </div>
           <div className="flex items-start justify-between gap-4 py-3">
             <dt className="shrink-0 text-sm text-muted-foreground">Created</dt>
@@ -145,11 +147,6 @@ export function PaymentDetailsDialog({
             </dl>
           </section>
         ) : null}
-
-        <p className="mt-4 text-xs text-muted-foreground">
-          Payment methods are illustrative preview data. No Razorpay Checkout
-          or refund was used.
-        </p>
 
         <div className="mt-6 flex justify-end">
           <Button type="button" onClick={onClose}>

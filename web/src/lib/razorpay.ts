@@ -84,10 +84,13 @@ export function loadRazorpayCheckout(): Promise<RazorpayConstructor> {
     const existingScript = document.querySelector<HTMLScriptElement>(
       `script[src="${CHECKOUT_SCRIPT_URL}"]`,
     );
+    const createdByLoader = !existingScript;
     const script = existingScript ?? document.createElement("script");
 
     const fail = (message: string) => {
-      script.remove();
+      if (createdByLoader) {
+        script.remove();
+      }
       checkoutLoadPromise = null;
       reject(new Error(message));
     };

@@ -17,7 +17,7 @@ const formatCount = new Intl.NumberFormat("en-IN");
 export function PaymentSummary({ payments }: PaymentSummaryProps) {
   const stats = [
     {
-      label: "Total payments",
+      label: "Loaded payments",
       value: payments.length,
       tone: "text-foreground",
     },
@@ -47,7 +47,9 @@ export function PaymentSummary({ payments }: PaymentSummaryProps) {
     <Card>
       <CardHeader>
         <CardTitle>Payment summary</CardTitle>
-        <CardDescription>Overview of payment activity.</CardDescription>
+        <CardDescription>
+          Overview of payments loaded from the server.
+        </CardDescription>
       </CardHeader>
 
       <CardContent>

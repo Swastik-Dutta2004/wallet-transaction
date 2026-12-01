@@ -1,9 +1,7 @@
 "use client";
 
 import { cn } from "cn";
-import { Download, Search } from "lucide-react";
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Search } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -50,13 +48,13 @@ export function PaymentFilters({
   sort,
   onSortChange,
 }: PaymentFiltersProps) {
-  const [exportNote, setExportNote] = useState(false);
-
   return (
     <Card>
       <CardHeader>
         <CardTitle>Filters</CardTitle>
-        <CardDescription>Narrow down payments in the current view.</CardDescription>
+        <CardDescription>
+          Narrow down payments loaded from the server.
+        </CardDescription>
       </CardHeader>
 
       <CardContent className="space-y-5">
@@ -139,29 +137,6 @@ export function PaymentFilters({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-          <p className="text-xs text-muted-foreground">
-            Payment methods shown are illustrative preview data.
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setExportNote(true)}
-          >
-            <Download aria-hidden="true" />
-            Export CSV
-          </Button>
-        </div>
-
-        {exportNote ? (
-          <p
-            role="status"
-            className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground"
-          >
-            CSV export is a preview only. No file was created.
-          </p>
-        ) : null}
       </CardContent>
     </Card>
   );

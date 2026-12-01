@@ -1128,6 +1128,13 @@ export const verifyPayment = async (
             return;
         }
 
+        if (razorpayOrder.currency !== paymentOrder.currency) {
+            res.status(400).json({
+                message: "Payment currency does not match the order."
+            });
+            return;
+        }
+
         // 9. Start MongoDB transaction
 
         session = await mongoose.startSession();
@@ -2864,6 +2871,172 @@ export const getPaymentStatus = async (
 
         res.status(500).json({
             message: "Failed to fetch payment status."
+        });
+    }
+};
+
+type DisplayPaymentStatus = "Success" | "Pending" | "Failed" | "Refunded";
+
+function toDisplayPaymentStatus(
+    order: IPaymentOrder,
+    payment?: IPayment
+): DisplayPaymentStatus {
+    if (order.status === "FAILED") {
+        return "Failed";
+    }
+
+    if (order.status !== "PAID" || !payment || payment.status !== "SUCCESS") {
+        return "Pending";
+    }
+
+    return payment.refundedAmount >= payment.amount
+        ? "Refunded"
+        : "Success";
+}
+
+function pickDisplayRefund(refunds: IRefund[]): IRefund | null {
+    const processed = refunds
+        .filter(
+            (refund) =>
+                refund.status === "PROCESSED" && Boolean(refund.razorpayRefundId)
+        )
+        .sort((a, b) => {
+            const aTime = new Date(a.finalizedAt ?? a.createdAt).getTime();
+            const bTime = new Date(b.finalizedAt ?? b.createdAt).getTime();
+            return bTime - aTime;
+        });
+
+    return processed[0] ?? null;
+}
+
+export const getPaymentHistory = async (
+    req: AuthRequest,
+    res: Response
+): Promise<void> => {
+    try {
+        const userId = req.user?.userId;
+
+        if (!userId) {
+            res.status(401).json({
+                message: "User is not authenticated."
+            });
+            return;
+        }
+
+        const rawLimit = Number(req.query.limit);
+
+        const limit =
+            Number.isFinite(rawLimit) && rawLimit > 0
+                ? Math.min(Math.floor(rawLimit), 100)
+                : 50;
+
+        const rawCursor = req.query.cursor;
+        const cursor =
+            typeof rawCursor === "string" && rawCursor.trim()
+                ? rawCursor.trim()
+                : null;
+
+        if (cursor && !mongoose.Types.ObjectId.isValid(cursor)) {
+            res.status(400).json({
+                message: "Invalid cursor."
+            });
+            return;
+        }
+
+        const filter: Record<string, unknown> = { userId };
+
+        if (cursor) {
+            filter._id = { $lt: new mongoose.Types.ObjectId(cursor) };
+        }
+
+        const orders = await PaymentOrder.find(filter)
+            .sort({ _id: -1 })
+            .limit(limit + 1);
+
+        const hasMore = orders.length > limit;
+        const page = hasMore ? orders.slice(0, limit) : orders;
+        const orderIds = page.map((order) => order.razorpayOrderId);
+
+        const payments = orderIds.length > 0
+            ? await Payment.find({ userId, razorpayOrderId: { $in: orderIds } })
+            : [];
+
+        const paymentByOrderId = new Map(
+            payments.map((payment) => [payment.razorpayOrderId, payment])
+        );
+
+        const paymentIds = payments.map((payment) => payment.razorpayPaymentId);
+
+        const refunds = paymentIds.length > 0
+            ? await Refund.find({ userId, razorpayPaymentId: { $in: paymentIds } })
+            : [];
+
+        const refundsByPaymentId = new Map<string, IRefund[]>();
+
+        for (const refund of refunds) {
+            const existing = refundsByPaymentId.get(refund.razorpayPaymentId) ?? [];
+            existing.push(refund);
+            refundsByPaymentId.set(refund.razorpayPaymentId, existing);
+        }
+
+        const items = page.map((order) => {
+            const payment = paymentByOrderId.get(order.razorpayOrderId);
+            const displayRefund = payment
+                ? pickDisplayRefund(
+                    refundsByPaymentId.get(payment.razorpayPaymentId) ?? []
+                )
+                : null;
+
+            const paymentId =
+                payment?.razorpayPaymentId ??
+                (order.status === "FAILED"
+                    ? order.failedPaymentIds?.[0] ?? null
+                    : null);
+
+            // create-refund expects the internal Payment document id, not the
+            // Razorpay payment id exposed above as `paymentId`.
+            const refundablePaymentId = payment ? String(payment._id) : null;
+
+            return {
+                id: String(order._id),
+                orderId: order.razorpayOrderId,
+                paymentId,
+                refundablePaymentId,
+                description: "Wallet recharge",
+                amount: order.amount,
+                currency: order.currency,
+                method: null,
+                status: toDisplayPaymentStatus(order, payment),
+                createdAt: order.createdAt,
+                updatedAt: order.updatedAt,
+                ...(displayRefund
+                    ? {
+                        refund: {
+                            id: displayRefund.razorpayRefundId ?? String(displayRefund._id),
+                            amount: displayRefund.amount,
+                            date: displayRefund.finalizedAt ?? displayRefund.createdAt,
+                            reason: displayRefund.reason
+                        }
+                    }
+                    : {})
+            };
+        });
+
+        res.status(200).json({
+            message: "Payment history fetched successfully.",
+            limit,
+            nextCursor: hasMore ? String(page[page.length - 1]._id) : null,
+            payments: items
+        });
+
+    } catch (error) {
+        console.error(
+            "Get payment history error:",
+            error
+        );
+
+        res.status(500).json({
+            message: "Failed to fetch payment history."
         });
     }
 };

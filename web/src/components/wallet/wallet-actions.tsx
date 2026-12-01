@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { Plus, ReceiptText, WalletMinimal } from "lucide-react";
+import { Plus, ReceiptText, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import {
   Card,
@@ -25,11 +25,11 @@ const actions = [
     icon: ReceiptText,
   },
   {
-    id: "withdraw",
-    label: "Withdraw",
-    hint: "Move funds out of this wallet.",
-    href: "/withdraw",
-    icon: WalletMinimal,
+    id: "refund",
+    label: "Refund",
+    hint: "Return funds for a successful payment.",
+    href: "/refund",
+    icon: RotateCcw,
   },
 ] as const;
 
