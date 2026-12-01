@@ -1,9 +1,15 @@
 "use client";
 
-import { Bell, ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { Bell } from "lucide-react";
+import { useEffect, useState } from "react";
+import ProfileDropdown, {
+  type AccountTheme,
+} from "@/components/kokonutui/profile-dropdown";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/context/auth-context";
+import { useWallet } from "@/features/wallet/use-wallet";
+
+const THEME_STORAGE_KEY = "wallet.theme";
 
 interface TopbarProps {
   title: string;
@@ -11,18 +17,48 @@ interface TopbarProps {
   userEmail: string;
 }
 
-function initials(name: string) {
-  return name
-    .split(" ")
-    .slice(0, 2)
-    .map((part) => part[0] ?? "")
-    .join("")
-    .toUpperCase();
+function applyTheme(theme: AccountTheme) {
+  document.documentElement.classList.toggle("dark", theme === "dark");
 }
 
 export function Topbar({ title, userName, userEmail }: TopbarProps) {
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
+  const { data } = useWallet();
   const [showNotifications, setShowNotifications] = useState(false);
+  const [theme, setTheme] = useState<AccountTheme>("light");
+
+  useEffect(() => {
+    let stored: string | null = null;
+
+    try {
+      stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+    } catch {
+      // Browser storage is best-effort; the default theme still applies.
+    }
+
+    const nextTheme: AccountTheme = stored === "dark" ? "dark" : "light";
+    applyTheme(nextTheme);
+
+    queueMicrotask(() => setTheme(nextTheme));
+  }, []);
+
+  const changeTheme = (nextTheme: AccountTheme) => {
+    setTheme(nextTheme);
+    applyTheme(nextTheme);
+
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+    } catch {
+      // The selected theme still applies for this page.
+    }
+  };
+
+  const accountName = user?.name || userName || "Wallet user";
+  const accountEmail = user?.email || userEmail || "No email";
+  const accountId = user?.id || accountEmail;
+  const accounts = [
+    { id: accountId, name: accountName, email: accountEmail },
+  ];
 
   return (
     <header className="sticky top-0 z-30 border-b border-border/70 bg-background/85 backdrop-blur-xl">
@@ -66,39 +102,14 @@ export function Topbar({ title, userName, userEmail }: TopbarProps) {
             ) : null}
           </div>
 
-          <details className="relative">
-            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl p-1 transition-colors hover:bg-muted [&::-webkit-details-marker]:hidden">
-              <span className="grid size-9 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground shadow-sm ring-2 ring-border">
-                {initials(userName)}
-              </span>
-              <span className="hidden text-left sm:block">
-                <span className="block text-sm leading-tight font-medium">
-                  {userName}
-                </span>
-                <span className="block text-xs leading-tight text-muted-foreground">
-                  {userEmail}
-                </span>
-              </span>
-              <ChevronDown className="size-4 text-muted-foreground" aria-hidden="true" />
-            </summary>
-
-            <div className="absolute right-0 top-full mt-2 w-56 rounded-2xl border bg-popover p-1 text-sm shadow-xl ring-1 ring-border">
-              <Button type="button" variant="ghost" className="w-full justify-start">
-                Profile
-              </Button>
-              <Button type="button" variant="ghost" className="w-full justify-start">
-                Settings
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                className="w-full justify-start"
-                onClick={logout}
-              >
-                Sign out
-              </Button>
-            </div>
-          </details>
+          <ProfileDropdown
+            accounts={accounts}
+            defaultAccountId={accountId}
+            onSignOut={logout}
+            onThemeChange={changeTheme}
+            status={data?.wallet.status}
+            theme={theme}
+          />
         </div>
       </div>
     </header>
