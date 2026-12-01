@@ -1,8 +1,8 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
+import Loader from "@/components/kokonutui/loader";
 import { useAuth } from "@/features/auth/context/auth-context";
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
@@ -17,11 +17,8 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
   if (isLoading) {
     return (
-      <main className="flex min-h-screen items-center justify-center">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <LoaderCircle className="animate-spin" />
-          Restoring your session…
-        </div>
+      <main className="flex min-h-screen items-center justify-center px-4">
+        <Loader title="Restoring your session…" subtitle="" size="sm" />
       </main>
     );
   }

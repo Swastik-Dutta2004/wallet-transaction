@@ -1,8 +1,8 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import Loader from "@/components/kokonutui/loader";
 import { useAuth } from "@/features/auth/context/auth-context";
 
 export default function Home() {
@@ -16,11 +16,8 @@ export default function Home() {
   }, [isAuthenticated, isLoading, router]);
 
   return (
-    <main className="flex min-h-screen items-center justify-center">
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <LoaderCircle className="animate-spin" />
-        Redirecting…
-      </div>
+    <main className="flex min-h-screen items-center justify-center px-4">
+      <Loader title="Redirecting…" subtitle="" size="sm" />
     </main>
   );
 }

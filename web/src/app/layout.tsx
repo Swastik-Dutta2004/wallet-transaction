@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Providers } from "./providers";
 import "./globals.css";
 import { Geist } from "next/font/google";
+import { RouteLoadingIndicator } from "@/components/route-loading-indicator";
 import { cn } from "@/lib/utils";
 
 const geist = Geist({subsets:['latin'],variable:'--font-sans'});
@@ -19,7 +21,12 @@ export default function RootLayout({
   return (
     <html lang="en" className={cn("font-sans", geist.variable)}>
       <body>
-        <Providers>{children}</Providers>
+        <Providers>
+          <Suspense fallback={null}>
+            <RouteLoadingIndicator />
+          </Suspense>
+          {children}
+        </Providers>
       </body>
     </html>
   );

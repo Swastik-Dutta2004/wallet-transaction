@@ -1,7 +1,7 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
+import Loader from "@/components/kokonutui/loader";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,11 +32,8 @@ export function TransactionDataState({
 
   if (query.isPending) {
     return (
-      <div className="flex min-h-40 items-center justify-center rounded-3xl border bg-card">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <LoaderCircle className="animate-spin" />
-          Loading transactions...
-        </div>
+      <div className="flex min-h-40 items-center justify-center rounded-3xl border bg-card px-4 py-6">
+        <Loader title="Loading transactions…" subtitle="" size="sm" />
       </div>
     );
   }
