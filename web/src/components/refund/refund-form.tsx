@@ -71,9 +71,20 @@ function estimatedRefundable(payment: Payment): number {
     return 0;
   }
 
-  const alreadyRefunded = Math.max(0, payment.refund?.amount ?? 0);
+  // The backend subtracts both completed refunds and pending reservations.
+  // Prefer its value so the form cannot offer capacity that is already held.
+  if (typeof payment.refundableAmount === "number") {
+    return Math.max(0, payment.refundableAmount);
+  }
 
-  return Math.max(0, Math.round((payment.amount - alreadyRefunded) * 100) / 100);
+  const held =
+    payment.refunds.length > 0
+      ? payment.refunds
+          .filter((refund) => refund.status !== "FAILED")
+          .reduce((total, refund) => total + refund.amount, 0)
+      : Math.max(0, payment.refund?.amount ?? 0);
+
+  return Math.max(0, Math.round((payment.amount - held) * 100) / 100);
 }
 
 export function RefundForm({
@@ -122,16 +133,27 @@ export function RefundForm({
             : null;
   const visibleAmountError = touched ? amountError : null;
   const isBusy = isSubmitting || isReconciling;
-  const canSubmit = Boolean(selectedPayment) && !amountError && !isBusy;
-  const canReconcile = Boolean(
-    result?.refund.id &&
-      (result.refund.status === "CREATED" ||
-        result.refund.status === "PENDING" ||
-        result.refund.requiresReconciliation) &&
-      !isBusy,
+  const unsettledRefund = result?.refund;
+  const hasUnsettledRefund = Boolean(
+    unsettledRefund?.id &&
+      (unsettledRefund.status === "CREATED" ||
+        unsettledRefund.status === "PENDING" ||
+        unsettledRefund.requiresReconciliation),
   );
+  const canSubmit =
+    Boolean(selectedPayment) &&
+    !amountError &&
+    !isBusy &&
+    estimate > 0 &&
+    !hasUnsettledRefund;
+  const canReconcile = Boolean(unsettledRefund?.id && hasUnsettledRefund && !isBusy);
 
   function clearRequestState() {
+    // While a refund is not final, keep its request and result visible. This
+    // prevents an edit that does not change the request from starting a second
+    // refund with a fresh idempotency key.
+    if (hasUnsettledRefund) return;
+
     requestRef.current = null;
     setCanRetry(false);
     setResult(null);
@@ -211,19 +233,80 @@ export function RefundForm({
     }
 
     if (response) {
+      const refund = response.refund ?? {
+        status: "PENDING" as const,
+        requiresReconciliation: response.requiresReconciliation,
+      };
+
       setResult({
         message: response.message,
-        refund: response.refund ?? {
-          status: "PENDING",
-          requiresReconciliation: response.requiresReconciliation,
-        },
+        refund,
         amount: nextAmount,
         currency: selectedPayment.currency,
       });
-      requestRef.current = null;
+
+      // Keep the same key until the refund is final. Re-submitting an
+      // identical request then replays the existing refund instead of
+      // reserving the wallet again.
+      if (refund.status === "PROCESSED" || refund.status === "FAILED") {
+        requestRef.current = null;
+      }
+
       setCanRetry(false);
       void refreshQueries().catch(() => undefined);
+
+      if (
+        refund.id &&
+        (refund.status === "CREATED" ||
+          refund.status === "PENDING" ||
+          refund.requiresReconciliation)
+      ) {
+        void autoReconcile(refund.id);
+      }
     }
+  }
+
+  // Razorpay often returns `pending` first and flips to `processed` a few
+  // seconds later. Poll the existing reconcile endpoint so the user does not
+  // have to click "Check latest status" repeatedly.
+  async function autoReconcile(refundId: string) {
+    const delays = [2_000, 4_000, 8_000];
+
+    for (const delay of delays) {
+      await new Promise<void>((resolve) => {
+        window.setTimeout(resolve, delay);
+      });
+
+      try {
+        const response = await reconcileRefund(refundId);
+        const refund = response.refund;
+
+        if (!refund) continue;
+
+        setResult((current) =>
+          current && current.refund.id === refundId
+            ? {
+                ...current,
+                message: response.message,
+                refund: { ...current.refund, ...refund },
+              }
+            : current,
+        );
+
+        if (refund.status === "PROCESSED" || refund.status === "FAILED") {
+          // The request is complete, so the next edit/submit may start a new,
+          // independent refund request.
+          requestRef.current = null;
+          await refreshQueries().catch(() => undefined);
+          return;
+        }
+      } catch {
+        // Leave the manual retry available; the next scheduled check may
+        // still succeed.
+      }
+    }
+
+    await refreshQueries().catch(() => undefined);
   }
 
   async function handleReconcile() {
@@ -247,6 +330,14 @@ export function RefundForm({
             }
           : current,
       );
+
+      if (
+        response.refund?.status === "PROCESSED" ||
+        response.refund?.status === "FAILED"
+      ) {
+        requestRef.current = null;
+      }
+
       void refreshQueries().catch(() => undefined);
     } catch (reconcileError) {
       setError(
@@ -317,7 +408,7 @@ export function RefundForm({
                 value={selectedPayment?.id ?? ""}
                 onChange={(event) => selectPayment(event.target.value)}
                 className={cn(selectClassName, "mt-2")}
-                disabled={isBusy}
+                disabled={isBusy || hasUnsettledRefund}
               >
                 {refundablePayments.map((payment) => (
                   <option key={payment.id} value={payment.id}>
@@ -349,7 +440,7 @@ export function RefundForm({
                   value={amount}
                   onChange={(event) => updateAmount(event.target.value)}
                   onBlur={() => setTouched(true)}
-                  disabled={isBusy}
+                  disabled={isBusy || hasUnsettledRefund}
                   aria-invalid={Boolean(visibleAmountError)}
                   aria-describedby={
                     visibleAmountError ? "refund-amount-error" : undefined
@@ -375,7 +466,7 @@ export function RefundForm({
                 size="sm"
                 className="mt-2"
                 onClick={() => updateAmount(estimate.toFixed(2))}
-                disabled={isBusy || estimate <= 0}
+                disabled={isBusy || hasUnsettledRefund || estimate <= 0}
               >
                 Use estimated amount
               </Button>
@@ -389,7 +480,7 @@ export function RefundForm({
                 placeholder="e.g. Duplicate charge"
                 value={reason}
                 onChange={(event) => updateReason(event.target.value)}
-                disabled={isBusy}
+                disabled={isBusy || hasUnsettledRefund}
                 className="mt-2"
               />
             </div>
@@ -450,10 +541,11 @@ export function RefundForm({
                   {result.refund.failureReason ? (
                     <p>{result.refund.failureReason}</p>
                   ) : null}
-                  {result.refund.requiresReconciliation ? (
+                  {hasUnsettledRefund ? (
                     <p>
-                      The outcome is not final yet. Check the latest status with
-                      Razorpay before submitting another refund.
+                      This refund is not final yet. We are checking with Razorpay
+                      automatically; you can also check again below. Another
+                      refund is disabled until this one finishes.
                     </p>
                   ) : null}
                   {canReconcile ? (
@@ -524,10 +616,18 @@ export function RefundForm({
               )}
               {isSubmitting ? "Submitting refund..." : "Request refund"}
             </Button>
-            <p className="text-xs text-muted-foreground">
-              Failed requests can be retried safely with the same idempotency
-              key. Changing the payment, amount, or reason starts a new request.
-            </p>
+            {hasUnsettledRefund ? (
+              <p className="text-xs text-muted-foreground">
+                Request another refund only after this one reaches a final
+                status.
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Failed requests can be retried safely with the same idempotency
+                key. Changing the payment, amount, or reason starts a new
+                request.
+              </p>
+            )}
           </>
         )}
       </CardContent>

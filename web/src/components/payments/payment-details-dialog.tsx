@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { RefundStatusBadge } from "@/components/refund/refund-status-badge";
 import { PaymentStatusBadge } from "./payment-status";
 import type { Payment } from "./types";
 
@@ -29,6 +30,12 @@ export function PaymentDetailsDialog({
   onClose,
 }: PaymentDetailsDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const refunds =
+    payment.refunds.length > 0
+      ? payment.refunds
+      : payment.refund
+        ? [payment.refund]
+        : [];
 
   useEffect(() => {
     dialogRef.current?.showModal();
@@ -104,6 +111,33 @@ export function PaymentDetailsDialog({
               {payment.method ?? "Not recorded"}
             </dd>
           </div>
+          {payment.refundedAmount !== null ? (
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt className="text-sm text-muted-foreground">Refunded</dt>
+              <dd className="text-sm font-medium tabular-nums">
+                {formatINR.format(payment.refundedAmount)}
+              </dd>
+            </div>
+          ) : null}
+          {payment.reservedRefundAmount !== null &&
+          payment.reservedRefundAmount > 0 ? (
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt className="text-sm text-muted-foreground">
+                Reserved for pending refunds
+              </dt>
+              <dd className="text-sm font-medium tabular-nums">
+                {formatINR.format(payment.reservedRefundAmount)}
+              </dd>
+            </div>
+          ) : null}
+          {payment.refundableAmount !== null ? (
+            <div className="flex items-center justify-between gap-4 py-3">
+              <dt className="text-sm text-muted-foreground">Refundable</dt>
+              <dd className="text-sm font-medium tabular-nums">
+                {formatINR.format(payment.refundableAmount)}
+              </dd>
+            </div>
+          ) : null}
           <div className="flex items-start justify-between gap-4 py-3">
             <dt className="shrink-0 text-sm text-muted-foreground">Created</dt>
             <dd className="text-right text-sm font-medium">
@@ -112,39 +146,42 @@ export function PaymentDetailsDialog({
           </div>
         </dl>
 
-        {payment.refund ? (
+        {refunds.length > 0 ? (
           <section className="mt-5 rounded-xl border border-sky-500/20 bg-sky-500/5 p-4">
             <h3 className="text-sm font-semibold text-sky-700 dark:text-sky-400">
-              Refund information
+              Refunds
             </h3>
-            <dl className="mt-3 space-y-2 text-sm">
-              <div className="flex items-start justify-between gap-4">
-                <dt className="text-muted-foreground">Refund ID</dt>
-                <dd className="break-all text-right font-mono text-xs font-medium">
-                  {payment.refund.id}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-muted-foreground">Refunded amount</dt>
-                <dd className="font-medium tabular-nums">
-                  {formatINR.format(payment.refund.amount)}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-muted-foreground">Refunded on</dt>
-                <dd className="font-medium">
-                  {formatDate.format(new Date(payment.refund.date))}
-                </dd>
-              </div>
-              {payment.refund.reason ? (
-                <div className="flex items-start justify-between gap-4">
-                  <dt className="shrink-0 text-muted-foreground">Reason</dt>
-                  <dd className="text-right font-medium">
-                    {payment.refund.reason}
-                  </dd>
-                </div>
-              ) : null}
-            </dl>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Pending refunds reserve part of this payment and the wallet. They
+              are only debited once Razorpay confirms the refund as processed.
+            </p>
+            <ul className="mt-3 divide-y divide-sky-500/15">
+              {refunds.map((refund) => (
+                <li key={refund.id} className="space-y-2 py-3 first:pt-0 last:pb-0">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="break-all font-mono text-xs font-medium">
+                        {refund.razorpayRefundId ?? refund.id}
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {formatDate.format(new Date(refund.date))}
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-sm font-medium tabular-nums">
+                      {formatINR.format(refund.amount)}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <RefundStatusBadge status={refund.status} />
+                    {refund.reason ? (
+                      <span className="text-xs text-muted-foreground">
+                        {refund.reason}
+                      </span>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
           </section>
         ) : null}
 

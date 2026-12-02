@@ -855,8 +855,143 @@ async function run(): Promise<void> {
             });
         }
 
+        // 10. Razorpay authentication failures are definitive. No refund can
+        //     have been created, so the reservation must be released instead
+        //     of being held for reconciliation.
+        {
+            reset();
+            seedPayment();
+            seedWallet();
+            refundImpl = async () => {
+                throw {
+                    statusCode: 401,
+                    error: {
+                        code: "BAD_REQUEST_ERROR",
+                        description: "Authentication failed"
+                    }
+                };
+            };
+
+            const result = await runRefund();
+
+            assert.equal(result.statusCode, 200);
+            assert.equal(result.body.message, "Refund failed.");
+            assert.equal(refunds[0].status, "FAILED");
+            assert.equal(refunds[0].requiresReconciliation, false);
+            assertAccounting({
+                balance: INITIAL_BALANCE,
+                reservedBalance: 0,
+                refundedAmount: 0,
+                reservedRefundAmount: 0,
+                refundStatus: "FAILED",
+                transactionCount: 0,
+                ledgerCount: 0
+            });
+        }
+
+        // 11. Razorpay's generic bad-request rejection is also definitive.
+        //     The request was refused, so there is no refund to hold funds for.
+        {
+            reset();
+            seedPayment();
+            seedWallet();
+            refundImpl = async () => {
+                throw {
+                    statusCode: 400,
+                    error: {
+                        code: "BAD_REQUEST_ERROR",
+                        description: "invalid request sent"
+                    }
+                };
+            };
+
+            const result = await runRefund();
+
+            assert.equal(result.statusCode, 200);
+            assert.equal(result.body.message, "Refund failed.");
+            assert.equal(refunds[0].status, "FAILED");
+            assert.equal(refunds[0].requiresReconciliation, false);
+            assertAccounting({
+                balance: INITIAL_BALANCE,
+                reservedBalance: 0,
+                refundedAmount: 0,
+                reservedRefundAmount: 0,
+                refundStatus: "FAILED",
+                transactionCount: 0,
+                ledgerCount: 0
+            });
+        }
+
+        // 12. A stuck row from before this classification can be recovered:
+        //     reconciliation finds no Razorpay refund and the stored failure
+        //     reason proves the old request was definitively rejected.
+        {
+            reset();
+            seedPayment(REFUND_AMOUNT_PAISE);
+            seedWallet(REFUND_AMOUNT_PAISE);
+            const stuck = seedRefund({
+                status: "PENDING",
+                dispatchClaimed: true,
+                requiresReconciliation: true,
+                failureReason:
+                    "Razorpay refund outcome is not definitively rejected " +
+                    "(statusCode=400, code=BAD_REQUEST_ERROR, " +
+                    "description=invalid request sent, receipt=dispatch-race-key)."
+            });
+
+            const result = await runReconcile(String(stuck._id));
+
+            assert.equal(result.statusCode, 200);
+            assert.equal(result.body.message, "Refund failed.");
+            assert.equal(refunds[0].status, "FAILED");
+            assert.equal(refunds[0].reservationActive, false);
+            assert.equal(refunds[0].requiresReconciliation, false);
+            assertAccounting({
+                balance: INITIAL_BALANCE,
+                reservedBalance: 0,
+                refundedAmount: 0,
+                reservedRefundAmount: 0,
+                refundStatus: "FAILED",
+                transactionCount: 0,
+                ledgerCount: 0
+            });
+        }
+
+        // 13. A different stored 400 is still ambiguous: without a definitive
+        //     rejection marker reconciliation must keep the reservation held.
+        {
+            reset();
+            seedPayment(REFUND_AMOUNT_PAISE);
+            seedWallet(REFUND_AMOUNT_PAISE);
+            const ambiguous = seedRefund({
+                status: "PENDING",
+                dispatchClaimed: true,
+                requiresReconciliation: true,
+                failureReason:
+                    "Razorpay refund outcome is not definitively rejected " +
+                    "(statusCode=400, code=BAD_REQUEST_ERROR, " +
+                    "description=some unrelated rejection, receipt=dispatch-race-key)."
+            });
+
+            const result = await runReconcile(String(ambiguous._id));
+
+            assert.equal(result.statusCode, 202);
+            assert.equal(result.body.requiresReconciliation, true);
+            assert.equal(refunds[0].status, "PENDING");
+            assert.equal(refunds[0].reservationActive, true);
+            assertAccounting({
+                balance: INITIAL_BALANCE,
+                reservedBalance: REFUND_AMOUNT_PAISE,
+                refundedAmount: 0,
+                reservedRefundAmount: REFUND_AMOUNT_PAISE,
+                refundStatus: "PENDING",
+                transactionCount: 0,
+                ledgerCount: 0
+            });
+        }
+
         console.log = originalLog;
-        console.log("refund dispatch race tests: 9 passed");
+        console.log("refund dispatch race tests: 13 passed");
     } finally {
         console.log = originalLog;
         console.error = originalError;

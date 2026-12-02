@@ -484,6 +484,36 @@ async function run(): Promise<void> {
             assert.equal(doc.creationDispatchedAt, null);
         }
 
+        // 7b. Razorpay authentication failures are definitive: no order can
+        // have been created, so the exact claim is released.
+        {
+            reset();
+            createImpl = async () => {
+                createCalls += 1;
+                throw {
+                    statusCode: 401,
+                    error: {
+                        code: "BAD_REQUEST_ERROR",
+                        description: "Authentication failed"
+                    }
+                };
+            };
+
+            const response = makeRes();
+            await createOrder(makeReq("auth-failed"), response.res);
+
+            const doc = [...store.values()][0];
+            assert.equal(response.result.statusCode, 400);
+            assert.equal(
+                response.result.body.message,
+                "Razorpay rejected the order creation request."
+            );
+            assert.equal(createCalls, 1);
+            assert.equal(doc.razorpayOrderId, "pending_order_auth-failed");
+            assert.equal(doc.creationClaimToken, null);
+            assert.equal(doc.creationDispatchedAt, null);
+        }
+
         // 8. A generic 400 with no description is ambiguous, so the calling
         // marker is retained for reconciliation.
         {
@@ -650,7 +680,7 @@ async function run(): Promise<void> {
             assert.equal(response.result.statusCode, 409);
         }
 
-        console.log("order-claim tests: 12 passed");
+        console.log("order-claim tests: 13 passed");
     } finally {
         console.error = originalConsoleError;
     }

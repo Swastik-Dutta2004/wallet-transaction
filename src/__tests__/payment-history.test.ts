@@ -173,6 +173,7 @@ async function run(): Promise<void> {
                     amount: 50000,
                     currency: "INR",
                     refundedAmount: 0,
+                    reservedRefundAmount: 10000,
                     status: "SUCCESS"
                 },
                 {
@@ -183,11 +184,23 @@ async function run(): Promise<void> {
                     amount: 50000,
                     currency: "INR",
                     refundedAmount: 50000,
+                    reservedRefundAmount: 0,
                     status: "SUCCESS"
                 }
             ];
             refunds = [
                 {
+                    _id: "refund_pending",
+                    userId: USER_ID,
+                    razorpayPaymentId: "pay_success",
+                    razorpayRefundId: "rfd_pending",
+                    amount: 10000,
+                    status: "PENDING",
+                    reason: "Pending refund",
+                    createdAt: CREATED_AT
+                },
+                {
+                    _id: "refund_full",
                     userId: USER_ID,
                     razorpayPaymentId: "pay_refunded",
                     razorpayRefundId: "rfd_full",
@@ -227,9 +240,23 @@ async function run(): Promise<void> {
             assert.equal(success.refundablePaymentId, PAYMENT_DB_ID_1);
             assert.equal(success.method, null);
             assert.equal(success.description, "Wallet recharge");
+            assert.equal(success.refundedAmount, 0);
+            assert.equal(success.reservedRefundAmount, 10000);
+            assert.equal(success.refundableAmount, 40000);
+            assert.equal(success.refund, undefined);
+            assert.equal(success.refunds.length, 1);
+            assert.equal(success.refunds[0].id, "refund_pending");
+            assert.equal(success.refunds[0].razorpayRefundId, "rfd_pending");
+            assert.equal(success.refunds[0].status, "PENDING");
+            assert.equal(success.refunds[0].amount, 10000);
             assert.equal(refunded.status, "Refunded");
+            assert.equal(refunded.refundedAmount, 50000);
+            assert.equal(refunded.reservedRefundAmount, 0);
+            assert.equal(refunded.refundableAmount, 0);
             assert.equal(refunded.refund.id, "rfd_full");
             assert.equal(refunded.refund.amount, 50000);
+            assert.equal(refunded.refunds.length, 1);
+            assert.equal(refunded.refunds[0].status, "PROCESSED");
         }
 
         // 4. A valid cursor restricts results to older order documents.

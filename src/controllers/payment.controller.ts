@@ -20,8 +20,10 @@ import type { IPaymentOrder } from "../models/payment-order.models"
 import type { Refunds } from "razorpay/dist/types/refunds";
 import type { Orders } from "razorpay/dist/types/orders";
 
+const razorpayKeyId = process.env.RAZORPAY_KEY_ID ?? "";
+
 const razorpay = new Razorpay({
-    key_id: process.env.RAZORPAY_KEY_ID!,
+    key_id: razorpayKeyId,
     key_secret: process.env.RAZORPAY_KEY_SECRET!
 });
 
@@ -298,6 +300,14 @@ function isDefinitiveRazorpayOrderRejection(error: unknown): boolean {
         return false;
     }
 
+    // Razorpay returns 401 with `BAD_REQUEST_ERROR` and the description
+    // "Authentication failed" when the configured key pair is invalid. An
+    // authentication failure happens before order creation, so no external
+    // order can exist for this request.
+    if (statusCode === 401) {
+        return true;
+    }
+
     if (code === "UNAUTHORIZED") {
         return true;
     }
@@ -517,6 +527,7 @@ export const createOrder = async (
         ): void => {
             res.status(statusCode).json({
                 message,
+                keyId: razorpayKeyId,
                 order: {
                     id: order.id,
                     amount: order.amount,
@@ -532,6 +543,7 @@ export const createOrder = async (
         ): void => {
             res.status(200).json({
                 message,
+                keyId: razorpayKeyId,
                 order: {
                     id: paymentOrder.razorpayOrderId,
                     amount: paymentOrder.amount,
@@ -2894,19 +2906,37 @@ function toDisplayPaymentStatus(
         : "Success";
 }
 
+function sortRefundsNewestFirst(refunds: IRefund[]): IRefund[] {
+    return refunds.slice().sort((a, b) => {
+        const aTime = new Date(a.finalizedAt ?? a.createdAt).getTime();
+        const bTime = new Date(b.finalizedAt ?? b.createdAt).getTime();
+        return bTime - aTime;
+    });
+}
+
 function pickDisplayRefund(refunds: IRefund[]): IRefund | null {
-    const processed = refunds
-        .filter(
+    const processed = sortRefundsNewestFirst(
+        refunds.filter(
             (refund) =>
                 refund.status === "PROCESSED" && Boolean(refund.razorpayRefundId)
         )
-        .sort((a, b) => {
-            const aTime = new Date(a.finalizedAt ?? a.createdAt).getTime();
-            const bTime = new Date(b.finalizedAt ?? b.createdAt).getTime();
-            return bTime - aTime;
-        });
+    );
 
     return processed[0] ?? null;
+}
+
+// Pending refunds hold funds in the wallet's reserved balance but are not
+// wallet transactions yet. They are exposed separately so the client can show
+// the full refund lifecycle instead of only completed refunds.
+function serializeHistoryRefund(refund: IRefund) {
+    return {
+        id: String(refund._id),
+        razorpayRefundId: refund.razorpayRefundId ?? null,
+        amount: refund.amount,
+        date: refund.finalizedAt ?? refund.createdAt,
+        reason: refund.reason,
+        status: refund.status
+    };
 }
 
 export const getPaymentHistory = async (
@@ -2981,11 +3011,10 @@ export const getPaymentHistory = async (
 
         const items = page.map((order) => {
             const payment = paymentByOrderId.get(order.razorpayOrderId);
-            const displayRefund = payment
-                ? pickDisplayRefund(
-                    refundsByPaymentId.get(payment.razorpayPaymentId) ?? []
-                )
-                : null;
+            const paymentRefunds = payment
+                ? refundsByPaymentId.get(payment.razorpayPaymentId) ?? []
+                : [];
+            const displayRefund = pickDisplayRefund(paymentRefunds);
 
             const paymentId =
                 payment?.razorpayPaymentId ??
@@ -3009,16 +3038,37 @@ export const getPaymentHistory = async (
                 status: toDisplayPaymentStatus(order, payment),
                 createdAt: order.createdAt,
                 updatedAt: order.updatedAt,
+                refundedAmount: payment
+                    ? payment.refundedAmount ?? 0
+                    : null,
+                reservedRefundAmount: payment
+                    ? payment.reservedRefundAmount ?? 0
+                    : null,
+                refundableAmount: payment
+                    ? Math.max(
+                        0,
+                        payment.amount -
+                        (payment.refundedAmount ?? 0) -
+                        (payment.reservedRefundAmount ?? 0)
+                    )
+                    : null,
+                // Kept for compatibility with clients that only read the
+                // latest completed refund.
                 ...(displayRefund
                     ? {
                         refund: {
                             id: displayRefund.razorpayRefundId ?? String(displayRefund._id),
                             amount: displayRefund.amount,
                             date: displayRefund.finalizedAt ?? displayRefund.createdAt,
-                            reason: displayRefund.reason
+                            reason: displayRefund.reason,
+                            status: displayRefund.status
                         }
                     }
-                    : {})
+                    : {}),
+                // Full lifecycle, including pending refunds that hold
+                // reserved funds but have not debited the wallet yet.
+                refunds: sortRefundsNewestFirst(paymentRefunds)
+                    .map(serializeHistoryRefund)
             };
         });
 
@@ -3079,6 +3129,25 @@ function isDuplicateKeyError(error: unknown): boolean {
         typeof error === "object" &&
         "code" in error &&
         (error as { code?: unknown }).code === 11000
+    );
+}
+
+// A stored failure reason that proves Razorpay rejected the request before it
+// could create a refund. Unlike a timeout or a 5xx, these outcomes leave no
+// external refund behind, so reconciliation can release the reservation even
+// when dispatch was claimed.
+function isDefinitiveRefundRejection(failureReason?: string): boolean {
+    if (!failureReason) {
+        return false;
+    }
+
+    return (
+        /statusCode=(401|403)\b/.test(failureReason) ||
+        /code=UNAUTHORIZED\b/.test(failureReason) ||
+        /description=authentication failed\b/.test(failureReason) ||
+        /code=BAD_REQUEST_ERROR,\s*description=invalid request sent\b/.test(
+            failureReason
+        )
     );
 }
 
@@ -4186,6 +4255,11 @@ export const createRefund = async (
             const definitivelyRejected =
                 !ambiguousRefundOutcome &&
                 (
+                    // Authentication/authorisation failures happen before
+                    // Razorpay can create a refund, so holding the reservation
+                    // would leave funds locked for a refund that cannot exist.
+                    statusCode === 401 ||
+                    statusCode === 403 ||
                     errorCode === "UNAUTHORIZED" ||
                     (
                         errorCode === "BAD_REQUEST_ERROR" &&
@@ -4196,6 +4270,8 @@ export const createRefund = async (
                             "refund amount provided is greater than amount captured",
                             "selected speed is invalid",
                             "is not a valid id",
+                            "invalid request sent",
+                            "authentication failed",
                             "refunds cannot be created on your account",
                             "partial refund is currently not supported"
                         ].some((phrase) => errorDescription.includes(phrase))
@@ -4841,7 +4917,14 @@ export const reconcileRefund = async (
             // dispatch, mid-flight, or may have succeeded without persisting
             // the Razorpay refund id yet. Fail closed in those cases.
             if (!refund.razorpayRefundId) {
-                if (refund.dispatchClaimed) {
+                // A stored definitive rejection means the dispatch already
+                // completed and Razorpay refused the request, so no refund can
+                // exist despite `dispatchClaimed` being true.
+                const definitivelyRejected = isDefinitiveRefundRejection(
+                    refund.failureReason
+                );
+
+                if (refund.dispatchClaimed && !definitivelyRejected) {
                     // A webhook may have finalized the row while the Razorpay
                     // lookup was in flight; never report it as unresolved then.
                     if (await respondWithFinalStatusIfChanged()) {
@@ -4859,6 +4942,23 @@ export const reconcileRefund = async (
                         refund: current ? serializeRefund(current) : serializeRefund(refund),
                         requiresReconciliation: true
                     });
+                    return;
+                }
+
+                if (definitivelyRejected) {
+                    // The lookup is complete and Razorpay has no refund. The
+                    // stored rejection proves the original call never created
+                    // one, so the reservation can be released safely.
+                    const finalStatus = await releaseRefundReservation(
+                        String(refund._id),
+                        "Razorpay rejected the refund; no refund exists."
+                    );
+
+                    await respondWithRefundResult(
+                        res,
+                        String(refund._id),
+                        finalStatus
+                    );
                     return;
                 }
 

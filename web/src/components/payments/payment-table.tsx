@@ -6,6 +6,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { RefundStatusBadge } from "@/components/refund/refund-status-badge";
 import { PaymentStatusBadge } from "./payment-status";
 import type { Payment } from "./types";
 
@@ -32,6 +33,10 @@ function OrderId({ orderId }: { orderId: string }) {
       {orderId}
     </span>
   );
+}
+
+function latestRefund(payment: Payment) {
+  return payment.refunds[0] ?? payment.refund;
 }
 
 export function PaymentTable({ payments, onViewDetails }: PaymentTableProps) {
@@ -75,6 +80,9 @@ export function PaymentTable({ payments, onViewDetails }: PaymentTableProps) {
                       Status
                     </th>
                     <th scope="col" className="pb-3 font-medium">
+                      Refund
+                    </th>
+                    <th scope="col" className="pb-3 font-medium">
                       Created
                     </th>
                     <th scope="col" className="pb-3 text-right font-medium">
@@ -100,6 +108,15 @@ export function PaymentTable({ payments, onViewDetails }: PaymentTableProps) {
                       </td>
                       <td className="py-4">
                         <PaymentStatusBadge status={payment.status} />
+                      </td>
+                      <td className="py-4">
+                        {latestRefund(payment) ? (
+                          <RefundStatusBadge
+                            status={latestRefund(payment)!.status}
+                          />
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
                       </td>
                       <td className="py-4 text-muted-foreground">
                         {formatDate.format(new Date(payment.createdAt))}
@@ -137,6 +154,11 @@ export function PaymentTable({ payments, onViewDetails }: PaymentTableProps) {
 
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <PaymentStatusBadge status={payment.status} />
+                    {latestRefund(payment) ? (
+                      <RefundStatusBadge
+                        status={latestRefund(payment)!.status}
+                      />
+                    ) : null}
                     <span className="text-xs text-muted-foreground">
                       {payment.method ?? "Not recorded"}
                     </span>

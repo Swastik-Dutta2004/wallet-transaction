@@ -22,22 +22,22 @@ export function PaymentSummary({ payments }: PaymentSummaryProps) {
       tone: "text-foreground",
     },
     {
-      label: "Successful",
+      label: "Successful payments",
       value: payments.filter((item) => item.status === "Success").length,
       tone: "text-emerald-700 dark:text-emerald-400",
     },
     {
-      label: "Pending",
+      label: "Pending payments",
       value: payments.filter((item) => item.status === "Pending").length,
       tone: "text-amber-700 dark:text-amber-400",
     },
     {
-      label: "Failed",
+      label: "Failed payments",
       value: payments.filter((item) => item.status === "Failed").length,
       tone: "text-destructive",
     },
     {
-      label: "Refunded",
+      label: "Fully refunded",
       value: payments.filter((item) => item.status === "Refunded").length,
       tone: "text-sky-700 dark:text-sky-400",
     },

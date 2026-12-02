@@ -21,7 +21,6 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { env } from "@/config/env";
 import {
   createRazorpayOrder,
   getAddMoneyErrorMessage,
@@ -116,6 +115,7 @@ export function AddMoneyForm({
   const inFlightRef = useRef(false);
   const idempotencyKeyRef = useRef<string | null>(null);
   const orderRef = useRef<RazorpayOrder | null>(null);
+  const razorpayKeyIdRef = useRef<string | null>(null);
   const pendingVerificationOrderIdRef = useRef<string | null>(null);
 
   const rawValue = parseAmount(amount);
@@ -130,6 +130,7 @@ export function AddMoneyForm({
   function resetPaymentState() {
     idempotencyKeyRef.current = null;
     orderRef.current = null;
+    razorpayKeyIdRef.current = null;
   }
 
   function markPendingVerification(orderId: string | null) {
@@ -259,28 +260,38 @@ export function AddMoneyForm({
     setErrorMessage(null);
 
     try {
-      if (!env.razorpayKeyId) {
-        setErrorMessage(
-          "Razorpay public key is not configured. Set NEXT_PUBLIC_RAZORPAY_KEY_ID in web/.env.local and restart the frontend.",
-        );
-        return;
-      }
-
       if (!idempotencyKeyRef.current) {
         idempotencyKeyRef.current = createIdempotencyKey();
       }
 
       let order = orderRef.current;
+      let razorpayKeyId = razorpayKeyIdRef.current;
 
       if (!order) {
-        const { order: createdOrder } = await createRazorpayOrder({
+        const { order: createdOrder, keyId } = await createRazorpayOrder({
           amount: value,
           idempotencyKey: idempotencyKeyRef.current,
         });
+
+        if (!keyId) {
+          setErrorMessage(
+            "Razorpay public key is not configured on the server.",
+          );
+          return;
+        }
+
+        razorpayKeyId = keyId;
+        razorpayKeyIdRef.current = keyId;
         order = createdOrder;
         orderRef.current = order;
       }
 
+      if (!razorpayKeyId) {
+        setErrorMessage("Razorpay public key is not configured on the server.");
+        return;
+      }
+
+      const checkoutKey = razorpayKeyId;
       const Razorpay = await loadRazorpayCheckout();
 
       await new Promise<void>((resolve) => {
@@ -301,7 +312,7 @@ export function AddMoneyForm({
         };
 
         const checkout = new Razorpay({
-          key: env.razorpayKeyId,
+          key: checkoutKey,
           amount: order.amount,
           currency: order.currency,
           name: "Wallet",

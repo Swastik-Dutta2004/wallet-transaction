@@ -13,6 +13,7 @@ export interface RazorpayOrder {
 
 export interface CreateOrderResponse {
   message: string;
+  keyId: string;
   order: RazorpayOrder;
 }
 

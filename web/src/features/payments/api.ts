@@ -8,9 +8,11 @@ const REQUEST_TIMEOUT_MS = 15_000;
 
 export interface RawPaymentRefund {
   id: string;
+  razorpayRefundId?: string | null;
   amount: number;
   date: string;
   reason?: string | null;
+  status?: PaymentRefund["status"];
 }
 
 export interface RawPayment {
@@ -26,6 +28,10 @@ export interface RawPayment {
   createdAt: string;
   updatedAt: string;
   refund?: RawPaymentRefund;
+  refunds?: RawPaymentRefund[];
+  refundedAmount?: number | null;
+  reservedRefundAmount?: number | null;
+  refundableAmount?: number | null;
 }
 
 export interface PaymentHistoryResponse {
@@ -66,13 +72,24 @@ export async function getPaymentHistory({
 function toDisplayRefund(refund: RawPaymentRefund): PaymentRefund {
   return {
     id: refund.id,
+    razorpayRefundId: refund.razorpayRefundId ?? null,
     amount: paiseToRupees(refund.amount),
     date: refund.date,
     reason: refund.reason,
+    // Older responses only returned completed refunds.
+    status: refund.status ?? "PROCESSED",
   };
 }
 
 export function toDisplayPayment(payment: RawPayment): Payment {
+  const refunds = (
+    payment.refunds ?? (payment.refund ? [payment.refund] : [])
+  ).map(toDisplayRefund);
+  const latestProcessed =
+    payment.refund !== undefined
+      ? toDisplayRefund(payment.refund)
+      : refunds.find((refund) => refund.status === "PROCESSED");
+
   return {
     id: payment.id,
     orderId: payment.orderId,
@@ -85,7 +102,22 @@ export function toDisplayPayment(payment: RawPayment): Payment {
     status: payment.status,
     createdAt: payment.createdAt,
     updatedAt: payment.updatedAt,
-    ...(payment.refund ? { refund: toDisplayRefund(payment.refund) } : {}),
+    refunds,
+    refundedAmount:
+      payment.refundedAmount === undefined || payment.refundedAmount === null
+        ? null
+        : paiseToRupees(payment.refundedAmount),
+    reservedRefundAmount:
+      payment.reservedRefundAmount === undefined ||
+      payment.reservedRefundAmount === null
+        ? null
+        : paiseToRupees(payment.reservedRefundAmount),
+    refundableAmount:
+      payment.refundableAmount === undefined ||
+      payment.refundableAmount === null
+        ? null
+        : paiseToRupees(payment.refundableAmount),
+    ...(latestProcessed ? { refund: latestProcessed } : {}),
   };
 }
 
