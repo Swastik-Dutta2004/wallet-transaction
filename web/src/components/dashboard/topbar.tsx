@@ -1,15 +1,11 @@
 "use client";
 
 import { Bell } from "lucide-react";
-import { useEffect, useState } from "react";
-import ProfileDropdown, {
-  type AccountTheme,
-} from "@/components/kokonutui/profile-dropdown";
+import { useState } from "react";
+import ProfileDropdown from "@/components/kokonutui/profile-dropdown";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/context/auth-context";
 import { useWallet } from "@/features/wallet/use-wallet";
-
-const THEME_STORAGE_KEY = "wallet.theme";
 
 interface TopbarProps {
   title: string;
@@ -17,41 +13,10 @@ interface TopbarProps {
   userEmail: string;
 }
 
-function applyTheme(theme: AccountTheme) {
-  document.documentElement.classList.toggle("dark", theme === "dark");
-}
-
 export function Topbar({ title, userName, userEmail }: TopbarProps) {
   const { logout, user } = useAuth();
   const { data } = useWallet();
   const [showNotifications, setShowNotifications] = useState(false);
-  const [theme, setTheme] = useState<AccountTheme>("light");
-
-  useEffect(() => {
-    let stored: string | null = null;
-
-    try {
-      stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    } catch {
-      // Browser storage is best-effort; the default theme still applies.
-    }
-
-    const nextTheme: AccountTheme = stored === "dark" ? "dark" : "light";
-    applyTheme(nextTheme);
-
-    queueMicrotask(() => setTheme(nextTheme));
-  }, []);
-
-  const changeTheme = (nextTheme: AccountTheme) => {
-    setTheme(nextTheme);
-    applyTheme(nextTheme);
-
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
-    } catch {
-      // The selected theme still applies for this page.
-    }
-  };
 
   const accountName = user?.name || userName || "Wallet user";
   const accountEmail = user?.email || userEmail || "No email";
@@ -106,9 +71,7 @@ export function Topbar({ title, userName, userEmail }: TopbarProps) {
             accounts={accounts}
             defaultAccountId={accountId}
             onSignOut={logout}
-            onThemeChange={changeTheme}
             status={data?.wallet.status}
-            theme={theme}
           />
         </div>
       </div>

@@ -16,10 +16,8 @@ import {
   ChevronRight,
   ChevronsUpDown,
   LogOut,
-  Moon,
   Plus,
   Settings,
-  Sun,
   User,
 } from "lucide-react";
 import {
@@ -42,6 +40,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { cn } from "@/lib/utils";
 
 export interface Account {
@@ -77,10 +76,6 @@ interface ProfileDropdownProps
   onAddAccount?: () => void;
   /** Menu entries between the settings rows and Switch account. */
   items?: ProfileMenuItem[];
-  /** Controlled theme. Leave it out to keep the choice in local state. */
-  theme?: AccountTheme;
-  defaultTheme?: AccountTheme;
-  onThemeChange?: (theme: AccountTheme) => void;
   status?: AccountStatus;
   /** Called once Sign out has been held for `holdDuration` ms. */
   onSignOut?: () => void;
@@ -117,11 +112,6 @@ const STATUSES: {
   { id: "frozen", label: "Frozen", dot: "bg-amber-500" },
 ];
 
-const THEMES = [
-  { id: "light", label: "Light", Icon: Sun },
-  { id: "dark", label: "Dark", Icon: Moon },
-] as const;
-
 const AVATAR_TONES = [
   "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900",
   "bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-100",
@@ -132,11 +122,6 @@ const WHITESPACE = /\s+/;
 const PANEL_W = 288;
 const RADIUS = 16;
 const SPRING: Transition = { type: "spring", duration: 0.3, bounce: 0 };
-const INDICATOR_SPRING: Transition = {
-  type: "spring",
-  duration: 0.25,
-  bounce: 0,
-};
 const INSTANT: Transition = { duration: 0 };
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 const NAV_KEYS = new Set([
@@ -219,19 +204,6 @@ function nextTarget(
     return sideTarget(items, current, key === "ArrowRight" ? 1 : -1);
   }
   return rowTarget(items, current, key === "ArrowDown" ? 1 : -1);
-}
-
-function useControllable<T>(
-  value: T | undefined,
-  fallback: T,
-  onChange?: (next: T) => void
-) {
-  const [local, setLocal] = useState(fallback);
-  const set = (next: T) => {
-    setLocal(next);
-    onChange?.(next);
-  };
-  return [value ?? local, set] as const;
 }
 
 function Avatar({
@@ -482,52 +454,12 @@ function StatusRow({ status }: { status: AccountStatus }) {
   );
 }
 
-function ThemeRow({
-  uid,
-  theme,
-  onChange,
-  reduced,
-}: {
-  uid: string;
-  theme: AccountTheme;
-  onChange: (theme: AccountTheme) => void;
-  reduced: boolean;
-}) {
+function ThemeRow() {
   return (
-    <fieldset
-      aria-label="Theme"
-      className="m-0 flex min-w-0 items-center justify-between border-0 py-1 pr-1 pl-2.5"
-    >
+    <div className="flex min-w-0 items-center justify-between py-1 pr-1 pl-2.5">
       <span className="text-sm text-zinc-500 dark:text-zinc-400">Theme</span>
-      <span className="flex rounded-[10px] bg-zinc-100 p-0.5 dark:bg-zinc-800">
-        {THEMES.map(({ id, label, Icon }) => {
-          const checked = id === theme;
-          return (
-            <button
-              aria-checked={checked}
-              aria-label={label}
-              className="relative grid h-7 w-9 place-items-center rounded-lg text-zinc-500 outline-none transition-colors duration-150 hover:text-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-400 aria-checked:text-zinc-900 dark:text-zinc-400 dark:aria-checked:text-zinc-50 dark:hover:text-zinc-200"
-              data-menu-item=""
-              data-row="theme"
-              key={id}
-              onClick={() => onChange(id)}
-              role="menuitemradio"
-              tabIndex={-1}
-              type="button"
-            >
-              {checked ? (
-                <motion.span
-                  className="absolute inset-0 rounded-lg bg-white shadow-[0_1px_2px_rgb(0_0_0/0.08)] dark:bg-zinc-700"
-                  layoutId={`${uid}-theme`}
-                  transition={reduced ? INSTANT : INDICATOR_SPRING}
-                />
-              ) : null}
-              <Icon className="relative size-3.5" />
-            </button>
-          );
-        })}
-      </span>
-    </fieldset>
+      <ThemeSwitch data-menu-item="" data-row="theme" size="sm" />
+    </div>
   );
 }
 
@@ -583,9 +515,6 @@ export default function ProfileDropdown({
   onAccountChange,
   onAddAccount,
   items = SAMPLE_ITEMS,
-  theme: themeProp,
-  defaultTheme = "light",
-  onThemeChange,
   status,
   onSignOut,
   holdDuration = 1200,
@@ -600,11 +529,6 @@ export default function ProfileDropdown({
   const [openSeq, setOpenSeq] = useState(0);
   const [accountId, setAccountId] = useState(
     defaultAccountId ?? accounts[0]?.id
-  );
-  const [theme, setTheme] = useControllable(
-    themeProp,
-    defaultTheme,
-    onThemeChange
   );
 
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -955,12 +879,7 @@ export default function ProfileDropdown({
                   tabIndex={-1}
                 >
                   {status ? <StatusRow status={status} /> : null}
-                  <ThemeRow
-                    onChange={setTheme}
-                    reduced={reduced}
-                    theme={theme}
-                    uid={uid}
-                  />
+                  <ThemeRow />
                   <Separator />
                   {items.map((item, index) => (
                     <LinkItem
