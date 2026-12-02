@@ -63,6 +63,10 @@ app.use("/api/wallet", walletRouter)
 
 app.use("/api/payment", paymentRouter)
 
+app.get("/health", (_req, res) =>
+    res.status(200).json({ ok: true })
+);
+
 // Unknown routes return JSON instead of Express's default HTML 404 page.
 app.use((req: Request, res: Response) => {
     res.status(404).json({
