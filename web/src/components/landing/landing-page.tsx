@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import {
   ArrowRight,
   CheckCircle2,
@@ -18,12 +17,6 @@ import { Reveal } from "@/components/landing/reveal";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-
-export const metadata: Metadata = {
-  title: "Wallet — Keep every rupee in view",
-  description:
-    "Add money, follow each transaction, and request refunds from one wallet workspace.",
-};
 
 const capabilities = [
   {
