@@ -8,7 +8,6 @@ import {
   ReceiptText,
   RotateCcw,
   ShieldCheck,
-  Wallet,
   Webhook,
 } from "lucide-react";
 import Link from "next/link";
@@ -16,6 +15,7 @@ import DrapeBackground from "@/components/kokonutui/drape-background";
 import { Reveal } from "@/components/landing/reveal";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import WalletMark from "@/components/wallet-mark";
 import { cn } from "@/lib/utils";
 
 const capabilities = [
@@ -159,9 +159,7 @@ export default function LandingPage() {
             href="/"
             className="inline-flex items-center gap-2.5 rounded-lg focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
           >
-            <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-              <Wallet className="size-4" aria-hidden="true" />
-            </span>
+            <WalletMark className="size-9" />
             <span className="font-heading text-base font-semibold tracking-tight">
               Wallet
             </span>
@@ -541,9 +539,7 @@ export default function LandingPage() {
           <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <div className="flex items-center gap-2.5">
-                <span className="grid size-8 place-items-center rounded-xl bg-primary text-primary-foreground">
-                  <Wallet className="size-4" aria-hidden="true" />
-                </span>
+                <WalletMark className="size-8" />
                 <span className="font-heading font-semibold tracking-tight">Wallet</span>
               </div>
               <p className="mt-2 max-w-xs text-sm/6 text-muted-foreground">
