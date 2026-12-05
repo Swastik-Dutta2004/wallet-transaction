@@ -167,13 +167,13 @@ export default function LandingPage() {
 
           <div className="flex items-center gap-2 sm:gap-3">
             <Link
-              href="/login"
+              href="/auth/sign-in"
               className="rounded-lg px-2 py-1.5 text-sm font-medium text-foreground/75 transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
             >
               Sign in
             </Link>
             <Link
-              href="/register"
+              href="/auth/sign-up"
               className={buttonVariants({ size: "sm", className: "hidden sm:inline-flex" })}
             >
               Create wallet
@@ -206,11 +206,11 @@ export default function LandingPage() {
               </p>
 
               <div className="mt-9 flex flex-wrap items-center gap-3">
-                <Link href="/register" className={buttonVariants({ size: "lg" })}>
+                <Link href="/auth/sign-up" className={buttonVariants({ size: "lg" })}>
                   Create wallet
                 </Link>
                 <Link
-                  href="/login"
+                  href="/auth/sign-in"
                   className={buttonVariants({
                     variant: "outline",
                     size: "lg",
@@ -518,7 +518,7 @@ export default function LandingPage() {
                 </p>
               </div>
               <Link
-                href="/register"
+                href="/auth/sign-up"
                 className={buttonVariants({
                   size: "lg",
                   className:
@@ -548,10 +548,10 @@ export default function LandingPage() {
             </div>
 
             <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-              <Link href="/login" className="text-muted-foreground hover:text-foreground">
+              <Link href="/auth/sign-in" className="text-muted-foreground hover:text-foreground">
                 Sign in
               </Link>
-              <Link href="/register" className="text-muted-foreground hover:text-foreground">
+              <Link href="/auth/sign-up" className="text-muted-foreground hover:text-foreground">
                 Create wallet
               </Link>
               <a

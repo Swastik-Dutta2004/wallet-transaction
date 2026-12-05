@@ -3,7 +3,12 @@ import mongoose, { Document, Schema } from "mongoose"
 export interface IUser extends Document {
     name: string;
     email: string;
-    password: string;
+    // Better Auth stores credentials in the `accounts` collection. The legacy
+    // field stays optional so existing documents keep loading and can be
+    // migrated once on startup.
+    password?: string;
+    emailVerified?: boolean;
+    image?: string | null;
     role: "user" | "admin" | "merchant";
     status: "active" | "blocked" | "suspended";
     createdAt: Date;
@@ -27,7 +32,17 @@ const userSchema = new Schema < IUser > ({
 
     password: {
         type: String,
-        required: true,
+        required: false,
+    },
+
+    emailVerified: {
+        type: Boolean,
+        default: false,
+    },
+
+    image: {
+        type: String,
+        default: null,
     },
 
     role: {

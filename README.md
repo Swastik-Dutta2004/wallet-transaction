@@ -6,7 +6,7 @@ This is an engineering project that **integrates Razorpay**. It is not an indepe
 
 | Area | Summary |
 |---|---|
-| Stack | TypeScript, Express 5, MongoDB/Mongoose, Razorpay SDK, JWT, bcrypt |
+| Stack | TypeScript, Express 5, MongoDB/Mongoose, Razorpay SDK, Better Auth, bcrypt |
 | Core capabilities | Authentication, wallets, Razorpay orders and verification, webhooks, transfers, ledger records, refunds, manual reconciliation |
 | Engineering focus | Integer paise, idempotency keys, atomic conditional updates, MongoDB transactions, raw-body webhook HMAC verification |
 | Status | API implemented; no automated refund worker/scheduler and no automated test suite |
@@ -54,8 +54,9 @@ These problems matter because money movement systems must remain correct under r
 | MongoDB | Database targeted by `mongoose.connect` | Persistent storage and multi-document transactions |
 | Mongoose | `^9.9.5` | Schemas, validation, indexes, transactions, and model queries |
 | Razorpay SDK | `^2.9.8` | Order creation, order fetch, refund creation, and refund lookup |
-| bcrypt | `^6.0.0` | Password hashing and comparison |
-| jsonwebtoken | `^9.0.3` | Signs and verifies JWTs containing `userId` |
+| Better Auth | `^1.7.29` | Email/password and Google/GitHub OAuth sessions, bearer-token plugin |
+| `@better-auth/mongo-adapter` | `^1.7.29` | Connects Better Auth to the existing MongoDB collections |
+| bcrypt | `^6.0.0` | Password hashing and comparison for legacy and new credentials |
 | Node `crypto` | Built-in module | HMAC signature checks and SHA-256 request fingerprints |
 | dotenv | `^17.4.2` | Loads environment variables in `server.ts` |
 | ts-node | `^10.9.2` | Runs TypeScript directly in `dev` and `start` scripts |
@@ -68,10 +69,10 @@ There is no test framework, linter, or Markdown linter configured in `package.js
 
 | Component | Responsibility |
 |---|---|
-| Client / API layer | Sends REST requests with JWTs and idempotency keys; Razorpay Checkout runs externally |
+| Client / API layer | Sends REST requests with Better Auth bearer tokens and idempotency keys; Razorpay Checkout runs externally |
 | Express server | Mounts `/api/auth`, `/api/wallet`, and `/api/payment`; captures the raw webhook body |
-| Authentication middleware | Verifies the bearer JWT and attaches `req.user.userId` |
-| Controllers | Implement registration, wallet operations, payment flows, webhooks, refunds, and reconciliation |
+| Authentication middleware | Resolves the Better Auth session from the bearer token or cookie and attaches `req.user.userId` |
+| Controllers | Implement wallet operations, payment flows, webhooks, refunds, and reconciliation |
 | Mongoose models | Define validation, indexes, relationships, and money-field constraints |
 | MongoDB | Stores users, wallets, orders, payments, transactions, ledger rows, and refunds |
 | Ledger layer | Append-only accounting records linked to transactions and wallets |
@@ -80,7 +81,8 @@ There is no test framework, linter, or Markdown linter configured in `package.js
 
 ```mermaid
 flowchart TD
-    C["Client / Razorpay Checkout"] -->|REST + JWT| A["Express app"]
+    C["Client / Razorpay Checkout"] -->|REST + bearer token| A["Express app"]
+    A --> BA["Better Auth handler"]
     A --> M["Auth middleware"]
     M --> CT["Controllers"]
     A --> WH["Webhook handler"]
@@ -103,9 +105,11 @@ All items below were verified against the current source.
 
 | Feature | Implementation summary |
 |---|---|
-| User registration | Creates a `User` and a zero-balance `Wallet` in one MongoDB transaction; password is hashed with bcrypt |
-| User login | Verifies the password, checks that the account is active, and returns a JWT with a 1-day expiry |
-| JWT authentication | `authenticateUser` reads `Authorization: Bearer <token>` and verifies it with `JWT_SECRET` |
+| User registration | Better Auth creates the `User`; a database hook creates the zero-balance `Wallet`; passwords are hashed with bcrypt |
+| User login | Better Auth verifies email/password or an OAuth provider and checks that the account is active |
+| Session authentication | `authenticateUser` calls `auth.api.getSession()` with the request headers and requires a valid session |
+| OAuth sign-in | Google and GitHub providers are enabled when their client ID/secret pairs are configured |
+| Legacy credentials | On startup, existing bcrypt hashes are copied into Better Auth `accounts` records without changing user IDs |
 | Wallet lookup | Returns balance, reserved balance, available balance, currency, and status |
 | Direct wallet credit | Implemented but gated behind a local/development opt-in flag; requires an idempotency key |
 | Wallet-to-wallet transfer | Atomic sender debit and receiver credit with idempotency and balance guards |
@@ -305,23 +309,27 @@ There is **no automated refund reconciliation worker, queue, cron job, or schedu
 
 ### 9. API Documentation
 
-Authentication is a bearer JWT in the `Authorization` header unless noted otherwise. The webhook endpoint is authenticated by the Razorpay raw-body HMAC instead.
+Authentication is a Better Auth session in the `Authorization: Bearer` header unless noted otherwise. Better Auth also accepts its session cookie for first-party browser requests. The webhook endpoint is authenticated by the Razorpay raw-body HMAC instead.
 
 #### Authentication
 
+Better Auth serves all authentication routes under `/api/auth/*` (for example `/api/auth/sign-up/email`, `/api/auth/sign-in/email`, `/api/auth/sign-out`, and `/api/auth/get-session`). The Next.js frontend proxies this path so the session cookie stays first-party, and the Express API accepts the same session as a bearer token.
+
 | Method | Endpoint | Auth | Purpose | Important request fields |
 |---|---|---|---|---|
-| POST | `/api/auth/registration` | None | Register a user and create a wallet | `name`, `email`, `password` |
-| POST | `/api/auth/login` | None | Verify credentials and return a JWT | `email`, `password` |
+| POST | `/api/auth/sign-up/email` | None | Create a user and wallet, then start a session | `name`, `email`, `password` |
+| POST | `/api/auth/sign-in/email` | None | Verify credentials and start a session | `email`, `password` |
+| POST | `/api/auth/sign-out` | Session | End the current session | None |
+| GET | `/api/auth/get-session` | Session | Read the current session and user | None |
 
 #### Wallet
 
 | Method | Endpoint | Auth | Purpose | Important request fields |
 |---|---|---|---|---|
-| GET | `/api/wallet/get-wallet` | Bearer JWT | Read the authenticated user's wallet | None |
-| POST | `/api/wallet/add-money` | Bearer JWT | Direct credit, enabled only by local/development opt-in | Header `Idempotency-Key`; body `amount` in rupees |
-| POST | `/api/wallet/transfer-money` | Bearer JWT | Transfer to another user's wallet | Header `Idempotency-Key`; body `receiverId`, `amount` |
-| GET | `/api/wallet/transactions` | Bearer JWT | Read paginated transaction history | Query `limit`, `cursor` |
+| GET | `/api/wallet/get-wallet` | Bearer token | Read the authenticated user's wallet | None |
+| POST | `/api/wallet/add-money` | Bearer token | Direct credit, enabled only by local/development opt-in | Header `Idempotency-Key`; body `amount` in rupees |
+| POST | `/api/wallet/transfer-money` | Bearer token | Transfer to another user's wallet | Header `Idempotency-Key`; body `receiverId`, `amount` |
+| GET | `/api/wallet/transactions` | Bearer token | Read paginated transaction history | Query `limit`, `cursor` |
 
 #### Transactions
 
@@ -329,42 +337,47 @@ There is no separate transaction router. The only transaction-facing endpoint is
 
 | Method | Endpoint | Auth | Purpose | Important request fields |
 |---|---|---|---|---|
-| GET | `/api/wallet/transactions` | Bearer JWT | Cursor-paginated transaction records | Query `limit` (capped at 100), `cursor` |
+| GET | `/api/wallet/transactions` | Bearer token | Cursor-paginated transaction records | Query `limit` (capped at 100), `cursor` |
 
 #### Payments
 
 | Method | Endpoint | Auth | Purpose | Important request fields |
 |---|---|---|---|---|
-| POST | `/api/payment/create-order` | Bearer JWT | Create a Razorpay order | Header `Idempotency-Key`; body `amount` in rupees |
-| POST | `/api/payment/verify` | Bearer JWT | Verify checkout signature and credit the wallet | `razorpay_order_id`, `razorpay_payment_id`, `razorpay_signature` |
+| POST | `/api/payment/create-order` | Bearer token | Create a Razorpay order | Header `Idempotency-Key`; body `amount` in rupees |
+| POST | `/api/payment/verify` | Bearer token | Verify checkout signature and credit the wallet | `razorpay_order_id`, `razorpay_payment_id`, `razorpay_signature` |
 | POST | `/api/payment/webhook` | None; HMAC verified | Receive Razorpay events | Header `x-razorpay-signature`; Razorpay event body |
-| GET | `/api/payment/status/:orderId` | Bearer JWT | Read local order status | Path `orderId` |
+| GET | `/api/payment/status/:orderId` | Bearer token | Read local order status | Path `orderId` |
 
 #### Refunds
 
 | Method | Endpoint | Auth | Purpose | Important request fields |
 |---|---|---|---|---|
-| POST | `/api/payment/refund` | Bearer JWT | Create and process a refund | Header `Idempotency-Key`; body `paymentId`, `amount`, optional `reason` |
-| POST | `/api/payment/refund/:refundId/reconcile` | Bearer JWT | Manually reconcile a refund with Razorpay | Path `refundId` |
+| POST | `/api/payment/refund` | Bearer token | Create and process a refund | Header `Idempotency-Key`; body `paymentId`, `amount`, optional `reason` |
+| POST | `/api/payment/refund/:refundId/reconcile` | Bearer token | Manually reconcile a refund with Razorpay | Path `refundId` |
 
 Representative requests:
 
 ```bash
-# Register
-curl -X POST http://localhost:3000/api/auth/registration \
+# Register with Better Auth
+curl -X POST http://localhost:5000/api/auth/sign-up/email \
   -H "Content-Type: application/json" \
   -d '{"name":"Example User","email":"user@example.com","password":"<PASSWORD>"}'
 
+# Sign in with Better Auth
+curl -X POST http://localhost:5000/api/auth/sign-in/email \
+  -H "Content-Type: application/json" \
+  -d '{"email":"user@example.com","password":"<PASSWORD>"}'
+
 # Create a Razorpay order
-curl -X POST http://localhost:3000/api/payment/create-order \
-  -H "Authorization: Bearer <JWT>" \
+curl -X POST http://localhost:5000/api/payment/create-order \
+  -H "Authorization: Bearer <SESSION_TOKEN>" \
   -H "Idempotency-Key: <UNIQUE_KEY>" \
   -H "Content-Type: application/json" \
   -d '{"amount":250.50}'
 
 # Verify the checkout response
-curl -X POST http://localhost:3000/api/payment/verify \
-  -H "Authorization: Bearer <JWT>" \
+curl -X POST http://localhost:5000/api/payment/verify \
+  -H "Authorization: Bearer <SESSION_TOKEN>" \
   -H "Content-Type: application/json" \
   -d '{
     "razorpay_order_id": "<ORDER_ID>",
@@ -373,15 +386,15 @@ curl -X POST http://localhost:3000/api/payment/verify \
   }'
 
 # Create a refund
-curl -X POST http://localhost:3000/api/payment/refund \
-  -H "Authorization: Bearer <JWT>" \
+curl -X POST http://localhost:5000/api/payment/refund \
+  -H "Authorization: Bearer <SESSION_TOKEN>" \
   -H "Idempotency-Key: <UNIQUE_REFUND_KEY>" \
   -H "Content-Type: application/json" \
   -d '{"paymentId":"<MONGO_PAYMENT_ID>","amount":100,"reason":"Customer request"}'
 
 # Manually reconcile a refund
-curl -X POST http://localhost:3000/api/payment/refund/<MONGO_REFUND_ID>/reconcile \
-  -H "Authorization: Bearer <JWT>"
+curl -X POST http://localhost:5000/api/payment/refund/<MONGO_REFUND_ID>/reconcile \
+  -H "Authorization: Bearer <SESSION_TOKEN>"
 ```
 
 A successful verification response includes the payment and wallet summary:
@@ -421,7 +434,7 @@ The values above are illustrative placeholders; no real credentials or account i
 
 | Model | Key fields | Role and relationships |
 |---|---|---|
-| `User` | `name`, unique `email`, hashed `password`, `role`, `status` | Owns one wallet and can own orders, payments, and refunds |
+| `User` | `name`, unique `email`, optional legacy `password`, `emailVerified`, `image`, `role`, `status` | Owns one wallet and can own orders, payments, and refunds; Better Auth credentials live in `accounts` |
 | `Wallet` | unique `ownerId`, `balance`, `reservedBalance`, `currency`, `status` | One wallet per user; stores integer paise and enforces `reservedBalance <= balance` |
 | `PaymentOrder` | `userId`, unique `razorpayOrderId`, `amount`, `currency`, unique `idempotencyKey`, `status` | Local record of a Razorpay order; status is `CREATED`, `PAID`, or `FAILED` |
 | `Payment` | unique `razorpayOrderId`, unique `razorpayPaymentId`, optional `razorpaySignature`, `amount`, `refundedAmount`, `reservedRefundAmount`, `status` | Completed payment; tracks completed and in-flight refund capacity |
@@ -435,8 +448,10 @@ Placeholder files named `money.models.ts`, `wallets.services.ts`, and `utlis/mon
 
 | Protection | Verified implementation |
 |---|---|
-| Password hashing | bcrypt with cost factor `10` before user creation |
-| JWT verification | `jwt.verify()` in `authenticateUser`; login signs a token containing `userId` with a 1-day expiry |
+| Password hashing | bcrypt with cost factor `10`, used by Better Auth for legacy and new credentials |
+| Session verification | `authenticateUser` calls `auth.api.getSession()` and requires a valid Better Auth session |
+| OAuth account linking | Enabled for trusted Google and GitHub providers |
+| Bearer token transport | The Better Auth `bearer` plugin issues the token; CORS exposes `set-auth-token` |
 | Ownership checks | Payment orders, payments, refunds, and reconciliation records are checked against the authenticated user |
 | Checkout signature verification | HMAC-SHA256 of the order ID and payment ID pair, compared with `crypto.timingSafeEqual` |
 | Webhook raw-body HMAC verification | `express.json({ verify })` preserves the exact raw bytes; `x-razorpay-signature` is compared with `timingSafeEqual` |
@@ -448,13 +463,14 @@ Placeholder files named `money.models.ts`, `wallets.services.ts`, and `utlis/mon
 | Uncertain refund outcomes | Helpers flag non-final rows with `requiresReconciliation` and preserve terminal states |
 | Response hygiene | `x-powered-by` is disabled; malformed JSON, oversized bodies, unknown routes, and unhandled errors return JSON |
 
-Role values exist on the `User` model, but there is no role-based authorization middleware. Rate limiting, CORS configuration, refresh-token revocation, and a security headers library are not implemented.
+Role values exist on the `User` model, but there is no role-based authorization middleware. CORS is restricted to the configured `FRONTEND_ORIGIN`; rate limiting and a security headers library are not implemented.
 
 ### 12. Current Development Status
 
 #### Implemented
 
-- User registration, bcrypt password hashing, login, and JWT authentication.
+- Better Auth registration, bcrypt password hashing, email/password sign-in, optional Google/GitHub OAuth, and session authentication.
+- Startup migration of legacy `users.password` hashes into Better Auth credential accounts without changing user IDs.
 - Wallet creation, wallet lookup, direct credit guard, and wallet-to-wallet transfers.
 - Razorpay order creation, checkout verification, status lookup, and payment webhooks.
 - Transaction history with cursor pagination.
@@ -470,7 +486,8 @@ Role values exist on the `User` model, but there is no role-based authorization 
 - `Wallet-API.postman_collection.json` exists but contains older route names such as `/balance`, `/deposit`, `/withdraw`, and `/transfer`; it is not aligned with the current router and is not a test suite.
 - No structured logging, metrics, tracing, alerting, or operational dashboard; the code uses `console` logging.
 - No withdrawal endpoint and no role-based authorization.
-- No JWT refresh, revocation, rate limiting, CORS configuration, or security headers middleware.
+- No rate limiting or security headers middleware.
+- Google/GitHub OAuth only works after `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` or `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` are configured.
 - Direct wallet credit is intentionally restricted to local/development opt-in; production-like environments must use the Razorpay flow.
 - The ledger is append-only and per-wallet, but it is not a complete double-entry accounting system.
 - Empty placeholder files remain in the source tree.
@@ -489,7 +506,7 @@ Role values exist on the `User` model, but there is no role-based authorization 
 
 #### Prerequisites
 
-- Node.js and npm (no Node version is pinned in `package.json`).
+- Node.js `>=22.12.0` and npm (`engines` in `package.json`).
 - MongoDB configured as a replica set for multi-document transaction support.
 - Razorpay **test-mode** key ID, key secret, and webhook secret.
 
@@ -502,28 +519,39 @@ npm install
 Create a local `.env` file. The repository ignores `.env`; the following values are placeholders only:
 
 ```dotenv
-PORT=3000
+PORT=5000
 MONGO_URL=mongodb://127.0.0.1:27017/<DATABASE_NAME>
-JWT_SECRET=<LONG_RANDOM_SECRET>
+FRONTEND_ORIGIN=http://localhost:3001
+BETTER_AUTH_SECRET=<LONG_RANDOM_SECRET>
+BETTER_AUTH_URL=http://localhost:3001
 RAZORPAY_KEY_ID=<RAZORPAY_TEST_KEY_ID>
 RAZORPAY_KEY_SECRET=<RAZORPAY_TEST_KEY_SECRET>
 RAZORPAY_WEBHOOK_SECRET=<RAZORPAY_TEST_WEBHOOK_SECRET>
 NODE_ENV=development
 ALLOW_DIRECT_WALLET_CREDIT=false
+# Optional OAuth providers
+# GOOGLE_CLIENT_ID=<GOOGLE_CLIENT_ID>
+# GOOGLE_CLIENT_SECRET=<GOOGLE_CLIENT_SECRET>
+# GITHUB_CLIENT_ID=<GITHUB_CLIENT_ID>
+# GITHUB_CLIENT_SECRET=<GITHUB_CLIENT_SECRET>
 ```
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `PORT` | No | HTTP port; defaults to `3000` |
+| `PORT` | No | HTTP port; defaults to `5000` |
 | `MONGO_URL` | Yes | MongoDB connection string |
-| `JWT_SECRET` | Yes | Signs and verifies authentication tokens |
+| `FRONTEND_ORIGIN` | Yes in deployment | Allowed CORS origin and fallback Better Auth base URL |
+| `BETTER_AUTH_SECRET` | Yes | Signs Better Auth sessions; falls back to `JWT_SECRET` for backward compatibility |
+| `BETTER_AUTH_URL` | No | Public auth base URL; defaults to `FRONTEND_ORIGIN`, then `http://localhost:3001` |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | No | Enable Google OAuth when both are set |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | No | Enable GitHub OAuth when both are set |
 | `RAZORPAY_KEY_ID` | Yes | Razorpay SDK key ID |
 | `RAZORPAY_KEY_SECRET` | Yes | Razorpay SDK secret and checkout-signature secret |
 | `RAZORPAY_WEBHOOK_SECRET` | Yes | Verifies Razorpay webhook signatures |
 | `NODE_ENV` | No | Development values (`development`, `dev`, `local`, `test`) affect the direct-credit guard |
 | `ALLOW_DIRECT_WALLET_CREDIT` | No | Explicit `true` enables direct credit; `false` disables it even in development |
 
-`server.ts` loads environment variables through `dotenv/config`, connects to MongoDB, and then starts Express.
+`server.ts` loads environment variables through `dotenv/config`, connects to MongoDB, migrates legacy credentials into Better Auth, and then starts Express. The Next.js app proxies `/api/auth/*` to the API using `API_PROXY_TARGET` (falling back to `NEXT_PUBLIC_API_URL`); see `web/.env.example`.
 
 Commands:
 

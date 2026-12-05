@@ -1,5 +1,6 @@
 import express, { NextFunction, Request, Response } from "express"
-import authRoutes from "./routes/auth.routes"
+import { toNodeHandler } from "better-auth/node"
+import { getAuth } from "./config/auth"
 import walletRouter from "./routes/wallet.routes"
 import paymentRouter from "./routes/payment.routes"
 
@@ -8,18 +9,9 @@ const app = express()
 // Do not advertise the framework in response headers.
 app.disable("x-powered-by")
 
-// Keep the raw body around for webhook HMAC verification. Razorpay signs the
-// exact bytes it sent, so the parsed JSON must not be used in its place.
-app.use(
-    express.json({
-        verify: (req, res, buf) => {
-            (req as any).rawBody = buf;
-        }
-    })
-);
-
-// Allow only the configured frontend origin. There is no credential-based auth,
-// so no Access-Control-Allow-Credentials header is needed.
+// Allow only the configured frontend origin. There is no credential-based auth
+// in API calls (the frontend sends a Bearer token), so no
+// Access-Control-Allow-Credentials header is needed.
 const allowedFrontendOrigin = process.env.FRONTEND_ORIGIN;
 
 app.use((req, res, next) => {
@@ -49,6 +41,7 @@ app.use((req, res, next) => {
         "Access-Control-Allow-Headers",
         "Content-Type, Authorization, Idempotency-Key"
     );
+    res.setHeader("Access-Control-Expose-Headers", "set-auth-token");
 
     if (req.method === "OPTIONS") {
         res.status(204).end();
@@ -58,7 +51,26 @@ app.use((req, res, next) => {
     next();
 });
 
-app.use("/api/auth", authRoutes)
+// Better Auth reads the raw request stream, so it must be mounted before the
+// JSON body parser. The handler is created lazily to keep tests and tooling
+// that import the app from opening a MongoDB connection.
+let authHandler: ReturnType<typeof toNodeHandler> | null = null
+
+app.all("/api/auth/*splat", (req, res) => {
+    authHandler ??= toNodeHandler(getAuth())
+    return authHandler(req, res)
+})
+
+// Keep the raw body around for webhook HMAC verification. Razorpay signs the
+// exact bytes it sent, so the parsed JSON must not be used in its place.
+app.use(
+    express.json({
+        verify: (req, res, buf) => {
+            (req as any).rawBody = buf;
+        }
+    })
+);
+
 app.use("/api/wallet", walletRouter)
 
 app.use("/api/payment", paymentRouter)

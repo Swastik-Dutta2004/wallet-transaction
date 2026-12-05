@@ -1,54 +1,74 @@
 import { Request, Response, NextFunction } from "express"
-import jwt from "jsonwebtoken"
+import { fromNodeHeaders } from "better-auth/node"
+import { getAuth } from "../config/auth"
+import userModel from "../models/user.models"
 
-interface JwtPayload {
+export interface AuthUser {
     userId: string
+    role?: "user" | "admin" | "merchant"
+    status?: "active" | "blocked" | "suspended"
 }
 
-export interface AuthRequest extends Request { user?: JwtPayload; }
+export interface AuthRequest extends Request { user?: AuthUser; }
 
-export const authenticateUser = (
+export const authenticateUser = async (
     req: AuthRequest,
     res: Response,
     next: NextFunction
-): void => {
+): Promise<void> => {
     try {
         const authHeader = req.headers.authorization
 
-        if (!authHeader) {  
+        if (!authHeader) {
             res.status(401).json({
                 message: "Authorization token is required"
             })
             return
         }
 
-        const token = authHeader.split(" ")[1]
+        // Better Auth accepts either its session cookie or a signed Bearer
+        // token. The API is called cross-origin, so the frontend sends the
+        // Bearer token while browser navigation uses the cookie.
+        const session = await getAuth().api.getSession({
+            headers: fromNodeHeaders(req.headers),
+        })
 
-        if (!token) {
+        if (!session) {
             res.status(401).json({
-                message: "Invalid authorization format"
+                message: "Invalid or expired token"
             })
             return
         }
 
-        const secret = process.env.JWT_SECRET
+        const user = await userModel
+            .findById(session.user.id)
+            .select("role status")
+            .lean()
 
-        if (!secret) {
-            res.status(500).json({
-                message: "JWT secret is not configured"
+        if (!user) {
+            res.status(401).json({
+                message: "Invalid or expired token"
             })
             return
         }
 
-        const decoded = jwt.verify(token, secret) as JwtPayload
+        if (user.status !== "active") {
+            res.status(403).json({
+                message: "User account is not active"
+            })
+            return
+        }
 
-        req.user = decoded
+        req.user = {
+            userId: session.user.id,
+            role: user.role,
+            status: user.status,
+        }
 
-        next();
+        next()
     } catch (error) {
         res.status(401).json({
             message: "Invalid or expired token"
         });
-
     }
 }

@@ -1,27 +1,28 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
-  useState,
   type ReactNode,
 } from "react";
+import { authQueryKeys } from "@better-auth-ui/core";
+import { useSession } from "@better-auth-ui/react";
+import { useQueryClient } from "@tanstack/react-query";
+import { authClient, clearStoredAuthToken, storeAuthToken } from "@/lib/auth-client";
 import { setAuthToken, setUnauthorizedHandler } from "@/lib/axios";
-import type { AuthSession, AuthUser, UserRole } from "@/types/auth";
+import type { AuthUser, UserRole } from "@/types/auth";
 
-const STORAGE_KEY = "wallet.auth.session";
 const ROLES: UserRole[] = ["user", "admin", "merchant"];
 
 interface AuthContextValue {
   user: AuthUser | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (session: AuthSession) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -30,143 +31,87 @@ function isRole(value: unknown): value is UserRole {
   return typeof value === "string" && ROLES.includes(value as UserRole);
 }
 
-function readUser(value: unknown): AuthUser | null {
-  if (!value || typeof value !== "object") return null;
-
-  const candidate = value as Record<string, unknown>;
-
-  if (
-    typeof candidate.id !== "string" ||
-    typeof candidate.name !== "string" ||
-    typeof candidate.email !== "string"
-  ) {
-    return null;
-  }
-
-  return {
-    id: candidate.id,
-    name: candidate.name,
-    email: candidate.email,
-    ...(isRole(candidate.role) ? { role: candidate.role } : {}),
-  };
-}
-
-function tokenIsUsable(token: string) {
-  const parts = token.split(".");
-  if (parts.length !== 3 || !parts[1]) return false;
-
-  try {
-    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
-    const payload = JSON.parse(atob(padded)) as { exp?: unknown };
-
-    return typeof payload.exp === "number" && payload.exp * 1000 > Date.now();
-  } catch {
-    return false;
-  }
-}
-
-function readStoredSession(): AuthSession | null {
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-
-    const parsed = JSON.parse(raw) as Partial<AuthSession>;
-    const user = readUser(parsed.user);
-
-    if (typeof parsed.token !== "string" || !tokenIsUsable(parsed.token) || !user) {
-      sessionStorage.removeItem(STORAGE_KEY);
-      return null;
-    }
-
-    return { token: parsed.token, user };
-  } catch {
-    try {
-      sessionStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Storage may be unavailable; the in-memory state stays unauthenticated.
-    }
-    return null;
-  }
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
-  const pathname = usePathname();
-  const [session, setSession] = useState<AuthSession | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { data, isPending } = useSession(authClient);
+
+  const session = data?.session;
+  const sessionUser = data?.user;
+  const sessionToken = session?.token ?? null;
+
+  // Keep the axios client in sync during render so child effects can request
+  // wallet data on the same commit that authentication becomes available.
+  if (sessionToken) {
+    setAuthToken(sessionToken);
+  } else if (!isPending) {
+    setAuthToken(null);
+  }
 
   useEffect(() => {
-    let active = true;
-    const stored = readStoredSession();
-
-    if (stored) {
-      setAuthToken(stored.token);
-    } else {
+    if (sessionToken) {
+      storeAuthToken(sessionToken);
+      setAuthToken(sessionToken);
+    } else if (!isPending) {
+      clearStoredAuthToken();
       setAuthToken(null);
     }
+  }, [isPending, sessionToken]);
 
-    // Defer the state update so the first client render matches the server's
-    // unauthenticated shell and hydration stays stable.
-    queueMicrotask(() => {
-      if (!active) return;
+  const logout = useCallback(async () => {
+    let signedOut = false;
 
-      if (stored) {
-        setSession(stored);
+    try {
+      await authClient.signOut();
+      signedOut = true;
+    } catch {
+      // Local state must still be cleared if the server is unreachable.
+    } finally {
+      clearStoredAuthToken();
+      setAuthToken(null);
+
+      // The Better Auth UI session is a TanStack Query cache entry. Clear it
+      // immediately so guards stop treating the user as authenticated, then
+      // confirm against the server only if the sign-out request succeeded.
+      queryClient.setQueryData(authQueryKeys.session, null);
+
+      if (signedOut) {
+        void queryClient.invalidateQueries({ queryKey: authQueryKeys.session });
       }
-      setIsLoading(false);
-    });
 
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const login = useCallback((nextSession: AuthSession) => {
-    setAuthToken(nextSession.token);
-    setSession(nextSession);
-    setIsLoading(false);
-
-    try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(nextSession));
-    } catch {
-      // The session still works for this tab; persistence is best-effort.
+      router.replace("/auth/sign-in");
     }
-  }, []);
-
-  const logout = useCallback(() => {
-    setAuthToken(null);
-    setSession(null);
-    setIsLoading(false);
-
-    try {
-      sessionStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Nothing else to clear if storage is unavailable.
-    }
-
-    if (pathname !== "/login" && pathname !== "/register") {
-      router.replace("/login");
-    }
-  }, [pathname, router]);
+  }, [queryClient, router]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      logout();
+      void logout();
     });
 
     return () => setUnauthorizedHandler(null);
   }, [logout]);
 
+  const user = useMemo<AuthUser | null>(() => {
+    if (!sessionUser) return null;
+
+    const role = (sessionUser as { role?: unknown }).role;
+
+    return {
+      id: sessionUser.id,
+      name: sessionUser.name,
+      email: sessionUser.email,
+      ...(isRole(role) ? { role } : {}),
+    };
+  }, [sessionUser]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
-      user: session?.user ?? null,
-      isAuthenticated: session !== null,
-      isLoading,
-      login,
+      user,
+      isAuthenticated: user !== null,
+      isLoading: isPending,
       logout,
     }),
-    [isLoading, login, logout, session],
+    [isPending, logout, user],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
