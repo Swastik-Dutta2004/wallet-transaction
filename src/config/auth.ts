@@ -4,6 +4,7 @@ import { betterAuth } from "better-auth"
 import { APIError } from "better-auth/api"
 import { bearer } from "better-auth/plugins"
 import { mongodbAdapter } from "@better-auth/mongo-adapter"
+import { dash } from "@better-auth/infra"
 import walletModel from "../models/wallet.models"
 
 // Better Auth owns its own MongoClient because the adapter needs a database
@@ -113,7 +114,7 @@ function createAuth() {
                 : {}),
         },
 
-        plugins: [bearer()],
+        plugins: [bearer(), dash()],
 
         databaseHooks: {
             user: {

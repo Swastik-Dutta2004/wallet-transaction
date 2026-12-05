@@ -3,6 +3,7 @@
     "node": ">=22.12.0"
   },
   "dependencies": {
+    "@better-auth/infra": "^0.4.34",
     "@better-auth/mongo-adapter": "^1.7.29",
     "bcrypt": "^6.0.0",
     "better-auth": "^1.7.29",
