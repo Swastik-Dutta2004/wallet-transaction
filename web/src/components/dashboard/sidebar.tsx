@@ -13,6 +13,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import WalletMark from "@/components/wallet-mark";
 import { useAuth } from "@/features/auth/context/auth-context";
 
 const navigation = [
@@ -60,9 +61,7 @@ export function Sidebar() {
     <>
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r bg-sidebar px-4 py-5 lg:flex">
         <div className="flex items-center gap-3 px-2 pb-7">
-          <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-            <span className="size-2.5 rounded-full bg-emerald-400" aria-hidden="true" />
-          </span>
+          <WalletMark className="size-9" />
           <div>
             <p className="font-heading text-base font-semibold tracking-tight">Wallet</p>
             <p className="text-xs text-muted-foreground">Payments workspace</p>

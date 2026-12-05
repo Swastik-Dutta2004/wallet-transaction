@@ -95,11 +95,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!sessionUser) return null;
 
     const role = (sessionUser as { role?: unknown }).role;
+    const image = (sessionUser as { image?: unknown }).image;
 
     return {
       id: sessionUser.id,
       name: sessionUser.name,
       email: sessionUser.email,
+      ...(typeof image === "string" && image ? { image } : {}),
       ...(isRole(role) ? { role } : {}),
     };
   }, [sessionUser]);

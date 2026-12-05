@@ -9,27 +9,34 @@ import { WalletActivity } from "@/components/dashboard/wallet-activity";
 import { WalletOverview } from "@/components/dashboard/wallet-overview";
 import { TransactionDataState } from "@/components/transactions/transaction-data-state";
 import { WalletDataState } from "@/components/wallet/wallet-data-state";
+import { useAuth } from "@/features/auth/context/auth-context";
 import { walletStatusLabel } from "@/features/wallet/api";
 import { paiseToRupees } from "@/lib/money";
 
-const profile = {
-  name: "Aarav Sharma",
-  email: "aarav.sharma@example.com",
-};
+function firstName(name?: string) {
+  const trimmed = name?.trim();
+  if (!trimmed) return "there";
+  return trimmed.split(/\s+/)[0] ?? "there";
+}
 
 export default function DashboardPage() {
+  const { user } = useAuth();
+  const displayName = user?.name?.trim() || "Wallet user";
+  const displayEmail = user?.email || "No email";
+  const greeting = firstName(user?.name);
+
   return (
     <div className="min-h-screen bg-background">
       <Sidebar />
 
       <div className="lg:pl-64">
-        <Topbar title="Dashboard" userName={profile.name} userEmail={profile.email} />
+        <Topbar title="Dashboard" userName={displayName} userEmail={displayEmail} />
 
         <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
           <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
-                Good afternoon, Aarav
+                Good afternoon, {greeting}
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 Here is what moved in your wallet today.
@@ -64,8 +71,9 @@ export default function DashboardPage() {
                 <aside className="space-y-5">
                   <QuickActions />
                   <AccountOverview
-                    name={profile.name}
-                    email={profile.email}
+                    name={displayName}
+                    email={displayEmail}
+                    image={user?.image ?? null}
                     status={walletStatusLabel(wallet.status)}
                   />
                 </aside>

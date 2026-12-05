@@ -47,6 +47,8 @@ export interface Account {
   id: string;
   name: string;
   email: string;
+  /** Avatar image URL (e.g. Google/GitHub profile picture). */
+  image?: string | null;
   /** Shown in the avatar. Defaults to the first letters of `name`. */
   initials?: string;
   /** Plain label shown in the menu header, such as "Pro". */
@@ -222,16 +224,25 @@ function Avatar({
     <span
       aria-hidden="true"
       className={cn(
-        "relative grid shrink-0 select-none place-items-center rounded-full font-medium text-[11px] tracking-wide",
+        "relative grid shrink-0 select-none place-items-center overflow-visible rounded-full font-medium text-[11px] tracking-wide",
         AVATAR_TONES[tone % AVATAR_TONES.length],
         className
       )}
     >
-      {initialsOf(account)}
+      {account.image ? (
+        <img
+          src={account.image}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 size-full rounded-full object-cover"
+        />
+      ) : (
+        initialsOf(account)
+      )}
       {dot ? (
         <span
           className={cn(
-            "absolute right-0 bottom-0 size-2.5 rounded-full ring-2 ring-white transition-colors duration-200 dark:ring-zinc-900",
+            "absolute right-0 bottom-0 z-10 size-2.5 rounded-full ring-2 ring-white transition-colors duration-200 dark:ring-zinc-900",
             dot
           )}
         />

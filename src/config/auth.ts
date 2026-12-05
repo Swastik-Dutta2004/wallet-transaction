@@ -72,6 +72,12 @@ function createAuth() {
             modelName: "accounts",
             accountLinking: {
                 enabled: true,
+                // Google/GitHub are trusted providers. Existing migrated users may
+                // not have emailVerified=true, so don't block linking on that flag.
+                requireLocalEmailVerified: false,
+                // Copy provider profile (name/image) when a Google/GitHub account
+                // is linked to an existing user.
+                updateUserInfoOnLink: true,
                 trustedProviders: ["google", "github"],
             },
         },

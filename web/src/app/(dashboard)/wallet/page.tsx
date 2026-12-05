@@ -9,21 +9,21 @@ import { WalletActions } from "@/components/wallet/wallet-actions";
 import { WalletBalanceCard } from "@/components/wallet/wallet-balance-card";
 import { WalletDataState } from "@/components/wallet/wallet-data-state";
 import { WalletInformation } from "@/components/wallet/wallet-information";
+import { useAuth } from "@/features/auth/context/auth-context";
 import { walletStatusLabel } from "@/features/wallet/api";
 import { paiseToRupees } from "@/lib/money";
 
-const profile = {
-  name: "Aarav Sharma",
-  email: "aarav.sharma@example.com",
-};
-
 export default function WalletPage() {
+  const { user } = useAuth();
+  const displayName = user?.name?.trim() || "Wallet user";
+  const displayEmail = user?.email || "No email";
+
   return (
     <div className="min-h-screen bg-background">
       <Sidebar />
 
       <div className="lg:pl-64">
-        <Topbar title="Wallet" userName={profile.name} userEmail={profile.email} />
+        <Topbar title="Wallet" userName={displayName} userEmail={displayEmail} />
 
         <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
           <div className="mb-8 flex flex-wrap items-end justify-between gap-3">

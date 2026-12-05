@@ -21,12 +21,8 @@ import { TransactionSummary } from "@/components/transactions/transaction-summar
 import { TransactionTable } from "@/components/transactions/transaction-table";
 import type { Transaction } from "@/components/transactions/types";
 import { WalletDataState } from "@/components/wallet/wallet-data-state";
+import { useAuth } from "@/features/auth/context/auth-context";
 import { getTransactionsErrorMessage } from "@/features/transactions/api";
-
-const profile = {
-  name: "Aarav Sharma",
-  email: "aarav.sharma@example.com",
-};
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const REFERENCE_TIME = Date.now();
@@ -289,6 +285,10 @@ function TransactionsContent({
 }
 
 export default function TransactionsPage() {
+  const { user } = useAuth();
+  const displayName = user?.name?.trim() || "Wallet user";
+  const displayEmail = user?.email || "No email";
+
   return (
     <div className="min-h-screen bg-background">
       <Sidebar />
@@ -296,8 +296,8 @@ export default function TransactionsPage() {
       <div className="lg:pl-64">
         <Topbar
           title="Transactions"
-          userName={profile.name}
-          userEmail={profile.email}
+          userName={displayName}
+          userEmail={displayEmail}
         />
 
         <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">

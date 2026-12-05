@@ -9,6 +9,7 @@ import {
 interface AccountOverviewProps {
   name: string;
   email: string;
+  image?: string | null;
   status: "Active" | "Frozen" | "Pending review" | "Suspended";
 }
 
@@ -26,7 +27,7 @@ const statusDots: Record<AccountOverviewProps["status"], string> = {
   Suspended: "bg-destructive",
 };
 
-export function AccountOverview({ name, email, status }: AccountOverviewProps) {
+export function AccountOverview({ name, email, image, status }: AccountOverviewProps) {
   return (
     <Card>
       <CardHeader>
@@ -36,12 +37,21 @@ export function AccountOverview({ name, email, status }: AccountOverviewProps) {
 
       <CardContent>
         <div className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-full bg-secondary text-sm font-semibold text-secondary-foreground">
-            {name
-              .split(" ")
-              .slice(0, 2)
-              .map((part) => part[0] ?? "")
-              .join("")}
+          <span className="relative grid size-10 place-items-center overflow-hidden rounded-full bg-secondary text-sm font-semibold text-secondary-foreground">
+            {image ? (
+              <img
+                src={image}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="absolute inset-0 size-full object-cover"
+              />
+            ) : (
+              name
+                .split(" ")
+                .slice(0, 2)
+                .map((part) => part[0] ?? "")
+                .join("")
+            )}
           </span>
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{name}</p>

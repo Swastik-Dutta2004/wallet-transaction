@@ -1,8 +1,10 @@
 "use client";
 
-import { Bell } from "lucide-react";
+import { Bell, Settings, User } from "lucide-react";
 import { useState } from "react";
-import ProfileDropdown from "@/components/kokonutui/profile-dropdown";
+import ProfileDropdown, {
+  type ProfileMenuItem,
+} from "@/components/kokonutui/profile-dropdown";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/context/auth-context";
 import { useWallet } from "@/features/wallet/use-wallet";
@@ -20,9 +22,22 @@ export function Topbar({ title, userName, userEmail }: TopbarProps) {
 
   const accountName = user?.name || userName || "Wallet user";
   const accountEmail = user?.email || userEmail || "No email";
+  const accountImage = user?.image ?? null;
   const accountId = user?.id || accountEmail;
   const accounts = [
-    { id: accountId, name: accountName, email: accountEmail },
+    { id: accountId, name: accountName, email: accountEmail, image: accountImage },
+  ];
+  const items: ProfileMenuItem[] = [
+    {
+      label: "Profile",
+      icon: <User className="size-4" />,
+      href: "/dashboard/settings",
+    },
+    {
+      label: "Settings",
+      icon: <Settings className="size-4" />,
+      href: "/dashboard/settings",
+    },
   ];
 
   return (
@@ -70,6 +85,7 @@ export function Topbar({ title, userName, userEmail }: TopbarProps) {
           <ProfileDropdown
             accounts={accounts}
             defaultAccountId={accountId}
+            items={items}
             onSignOut={logout}
             status={data?.wallet.status}
           />
