@@ -85,37 +85,37 @@
 
 .dark {
     color-scheme: dark;
-    --background: #08191f;
-    --foreground: #eaf4f1;
-    --card: #0e252d;
-    --card-foreground: #eaf4f1;
-    --popover: #102a33;
-    --popover-foreground: #eaf4f1;
-    --primary: #123f49;
-    --primary-foreground: #f1fbf7;
-    --secondary: #15333b;
-    --secondary-foreground: #eaf4f1;
-    --muted: #15333b;
-    --muted-foreground: #94aaa9;
-    --accent: #174a45;
-    --accent-foreground: #eaf4f1;
-    --destructive: #ef6b6b;
-    --border: rgb(234 244 241 / 12%);
-    --input: rgb(234 244 241 / 16%);
-    --ring: #4cc7a6;
-    --chart-1: #4cc7a6;
-    --chart-2: #79d6bb;
-    --chart-3: #a7e6d5;
-    --chart-4: #d0f1e8;
-    --chart-5: #123f49;
-    --sidebar: #0a2027;
-    --sidebar-foreground: #eaf4f1;
-    --sidebar-primary: #2b9e82;
-    --sidebar-primary-foreground: #08191f;
-    --sidebar-accent: #15333b;
-    --sidebar-accent-foreground: #eaf4f1;
-    --sidebar-border: rgb(234 244 241 / 12%);
-    --sidebar-ring: #4cc7a6;
+    --background: #0a0a0b;
+    --foreground: #ededef;
+    --card: #111113;
+    --card-foreground: #ededef;
+    --popover: #141416;
+    --popover-foreground: #ededef;
+    --primary: #ededef;                 /* monochrome buttons, like Vercel */
+    --primary-foreground: #0a0a0b;
+    --secondary: #1a1a1d;
+    --secondary-foreground: #ededef;
+    --muted: #1a1a1d;
+    --muted-foreground: #8b8b93;
+    --accent: #1f1f23;
+    --accent-foreground: #ededef;
+    --destructive: #e5484d;
+    --border: rgb(255 255 255 / 8%);
+    --input: rgb(255 255 255 / 12%);
+    --ring: #5b8def;                    /* the one accent: soft blue */
+    --chart-1: #5b8def;
+    --chart-2: #3ecf8e;
+    --chart-3: #f5a524;
+    --chart-4: #a78bfa;
+    --chart-5: #8b8b93;
+    --sidebar: #0d0d0f;
+    --sidebar-foreground: #ededef;
+    --sidebar-primary: #ededef;
+    --sidebar-primary-foreground: #0a0a0b;
+    --sidebar-accent: #1a1a1d;
+    --sidebar-accent-foreground: #ededef;
+    --sidebar-border: rgb(255 255 255 / 8%);
+    --sidebar-ring: #5b8def;
 }
 
 @layer base {

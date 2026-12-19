@@ -19,7 +19,7 @@ import {
   useSignInEmail
 } from "@better-auth-ui/react"
 import { useIsMutating } from "@tanstack/react-query"
-import { Eye, EyeOff } from "lucide-react"
+import { ArrowLeft, Eye, EyeOff } from "lucide-react"
 import { useState } from "react"
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -140,7 +140,14 @@ export function SignIn({
     <Card className={cn("w-full max-w-sm", className)}>
       <AuthPrompts view="signIn" />
       <ReauthenticationNotice />
-      <CardHeader>
+      <CardHeader className="gap-3">
+        <Link
+          href="/"
+          className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" />
+          Back to home
+        </Link>
         <CardTitle className="text-xl font-semibold">
           {localization.auth.signIn}
         </CardTitle>
