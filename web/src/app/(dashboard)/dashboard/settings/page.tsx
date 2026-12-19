@@ -6,8 +6,6 @@ import { AppearanceSettings } from "@/components/settings/appearance-settings";
 import { ConnectedAccounts } from "@/components/settings/connected-accounts";
 import { ProfileSettings } from "@/components/settings/profile-settings";
 import { SecuritySettings } from "@/components/settings/security-settings";
-import { Sidebar } from "@/components/dashboard/sidebar";
-import { Topbar } from "@/components/dashboard/topbar";
 import { useAuth } from "@/features/auth/context/auth-context";
 import { authClient } from "@/lib/auth-client";
 
@@ -21,18 +19,8 @@ export default function SettingsPage() {
   const currentSessionToken = session.data?.session?.token ?? null;
 
   return (
-    <div className="min-h-screen bg-background">
-      <Sidebar />
-
-      <div className="lg:pl-64">
-        <Topbar
-          title="Settings"
-          userName={displayName}
-          userEmail={displayEmail}
-        />
-
-        <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
-          <div className="mb-8">
+    <>
+<div className="mb-8">
             <h2 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
               Settings
             </h2>
@@ -60,8 +48,7 @@ export default function SettingsPage() {
               </aside>
             </div>
           ) : null}
-        </main>
-      </div>
-    </div>
+    </>
   );
 }
+

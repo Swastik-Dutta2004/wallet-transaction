@@ -1,16 +1,34 @@
-﻿"use client";
+"use client";
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Loader from "@/components/kokonutui/loader";
+import { DashboardErrorBoundary } from "@/components/dashboard/dashboard-error-boundary";
+import { Sidebar } from "@/components/dashboard/sidebar";
+import { Topbar } from "@/components/dashboard/topbar";
 import { useAuth } from "@/features/auth/context/auth-context";
+
+function titleForPath(pathname: string): string {
+  if (pathname === "/dashboard") return "Dashboard";
+  if (pathname === "/wallet") return "Wallet";
+  if (pathname === "/add-money") return "Add Money";
+  if (pathname === "/transactions" || pathname === "/dashboard/transactions") {
+    return "Transactions";
+  }
+  if (pathname === "/payments" || pathname === "/dashboard/payments") {
+    return "Payments";
+  }
+  if (pathname === "/refund" || pathname === "/dashboard/refund") {
+    return "Refund";
+  }
+  if (pathname === "/dashboard/settings") return "Settings";
+  return "Dashboard";
+}
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { isAuthenticated, isLoading } = useAuth();
-  const reduced = useReducedMotion() === true;
+  const { isAuthenticated, isLoading, user } = useAuth();
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
@@ -27,25 +45,33 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   }
 
   if (!isAuthenticated) {
-    return null;
+    return (
+      <main className="flex min-h-screen items-center justify-center px-4">
+        <Loader title="Redirecting to sign in..." subtitle="" size="sm" />
+      </main>
+    );
   }
 
+  const displayName = user?.name?.trim() || "Wallet user";
+  const displayEmail = user?.email || "No email";
+
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div
-        key={pathname}
-        initial={reduced ? false : { opacity: 0, y: 16, filter: "blur(6px)" }}
-        animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-        exit={reduced ? undefined : { opacity: 0, y: -8, filter: "blur(4px)" }}
-        transition={
-          reduced
-            ? { duration: 0 }
-            : { duration: 0.55, ease: [0.22, 1, 0.36, 1] }
-        }
-        className="min-h-screen"
-      >
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <div className="min-h-screen bg-background">
+      <Sidebar />
+
+      <div className="lg:pl-64">
+        <Topbar
+          title={titleForPath(pathname)}
+          userName={displayName}
+          userEmail={displayEmail}
+        />
+
+        <DashboardErrorBoundary>
+          <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+            {children}
+          </main>
+        </DashboardErrorBoundary>
+      </div>
+    </div>
   );
 }

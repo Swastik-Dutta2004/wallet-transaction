@@ -1,8 +1,6 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Sidebar } from "@/components/dashboard/sidebar";
-import { Topbar } from "@/components/dashboard/topbar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -290,18 +288,8 @@ export default function TransactionsPage() {
   const displayEmail = user?.email || "No email";
 
   return (
-    <div className="min-h-screen bg-background">
-      <Sidebar />
-
-      <div className="lg:pl-64">
-        <Topbar
-          title="Transactions"
-          userName={displayName}
-          userEmail={displayEmail}
-        />
-
-        <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
-          <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
+    <>
+<div className="mb-8 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
                 Transactions
@@ -319,8 +307,7 @@ export default function TransactionsPage() {
               </TransactionDataState>
             )}
           </WalletDataState>
-        </main>
-      </div>
-    </div>
+    </>
   );
 }
+

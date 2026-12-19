@@ -2,8 +2,6 @@
 
 import { LoaderCircle } from "lucide-react";
 import { useMemo, useState } from "react";
-import { Sidebar } from "@/components/dashboard/sidebar";
-import { Topbar } from "@/components/dashboard/topbar";
 import { PaymentDataState } from "@/components/payments/payment-data-state";
 import {
   PaymentFilters,
@@ -184,18 +182,8 @@ export default function PaymentsPage() {
   const { user } = useAuth();
 
   return (
-    <div className="min-h-screen bg-background">
-      <Sidebar />
-
-      <div className="lg:pl-64">
-        <Topbar
-          title="Payments"
-          userName={user?.name ?? ""}
-          userEmail={user?.email ?? ""}
-        />
-
-        <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
-          <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
+    <>
+<div className="mb-8 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
                 Payments
@@ -219,8 +207,7 @@ export default function PaymentsPage() {
               />
             )}
           </PaymentDataState>
-        </main>
-      </div>
-    </div>
+    </>
   );
 }
+
