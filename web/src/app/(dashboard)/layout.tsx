@@ -13,6 +13,7 @@ function titleForPath(pathname: string): string {
   if (pathname === "/dashboard") return "Dashboard";
   if (pathname === "/wallet") return "Wallet";
   if (pathname === "/add-money") return "Add Money";
+  if (pathname === "/transfer") return "Transfer";
   if (pathname === "/transactions" || pathname === "/dashboard/transactions") {
     return "Transactions";
   }

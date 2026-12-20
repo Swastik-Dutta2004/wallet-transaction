@@ -3,13 +3,16 @@ import {
     getWallet,
     addMoney,
     transferMoney,
-    getTransactions
+    getTransactions,
+    lookupRecipient
 } from "../controllers/wallet.controllers"
 import {authenticateUser} from "../middleware/auth.middleware"
 
 const router = express.Router()
 
 router.get("/get-wallet", authenticateUser, getWallet)
+
+router.get("/recipient", authenticateUser, lookupRecipient)
 
 router.post("/add-money", authenticateUser, addMoney)
 

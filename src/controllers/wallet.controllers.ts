@@ -5,6 +5,7 @@ import walletModel from "../models/wallet.models"
 import transactionModel, { ITransaction } from "../models/transaction.models";
 import { AuthRequest } from "../middleware/auth.middleware"
 import ledgerModel from "../models/ledger.models"
+import userModel from "../models/user.models"
 
 
 // Largest single operation we accept, in paise (Rs 10,00,000). Keeping a hard
@@ -933,6 +934,91 @@ export const transferMoney = async (
 
         console.log("Transfer error:", error)
 
+        res.status(500).json({
+            message: "Internal server error."
+        })
+    }
+}
+
+
+export const lookupRecipient = async (
+    req: AuthRequest,
+    res: Response
+): Promise<void> => {
+    try {
+        const requesterId = req.user?.userId
+
+        if (!requesterId) {
+            res.status(401).json({
+                message: "User is not authenticated."
+            })
+            return
+        }
+
+        const rawEmail = req.query.email
+
+        if (typeof rawEmail !== "string" || rawEmail.trim().length === 0) {
+            res.status(400).json({
+                message: "Recipient email is required."
+            })
+            return
+        }
+
+        const email = rawEmail.trim().toLowerCase()
+        const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+        if (!emailPattern.test(email)) {
+            res.status(400).json({
+                message: "A valid recipient email is required."
+            })
+            return
+        }
+
+        const recipient = await userModel
+            .findOne({ email })
+            .select("_id name email status")
+
+        if (!recipient) {
+            res.status(404).json({
+                message: "Recipient not found."
+            })
+            return
+        }
+
+        if (String(recipient._id) === String(requesterId)) {
+            res.status(400).json({
+                message: "You cannot transfer money to yourself."
+            })
+            return
+        }
+
+        if (recipient.status !== "active") {
+            res.status(400).json({
+                message: "Recipient is not available for transfers."
+            })
+            return
+        }
+
+        const recipientWallet = await walletModel
+            .findOne({ ownerId: recipient._id })
+            .select("_id status")
+
+        if (!recipientWallet || recipientWallet.status !== "active") {
+            res.status(404).json({
+                message: "Recipient wallet not found."
+            })
+            return
+        }
+
+        res.status(200).json({
+            recipient: {
+                id: String(recipient._id),
+                name: recipient.name,
+                email: recipient.email
+            }
+        })
+    } catch (error) {
+        console.log("Lookup recipient error:", error)
         res.status(500).json({
             message: "Internal server error."
         })

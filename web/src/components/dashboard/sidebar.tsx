@@ -2,6 +2,7 @@
 
 import { cn } from "cn";
 import {
+  ArrowLeftRight,
   CreditCard,
   LayoutDashboard,
   LogOut,
@@ -19,6 +20,7 @@ import { useAuth } from "@/features/auth/context/auth-context";
 const navigation = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Wallet", href: "/wallet", icon: Wallet },
+  { label: "Transfer", href: "/transfer", icon: ArrowLeftRight },
   { label: "Transactions", href: "/dashboard/transactions", icon: ReceiptText },
   { label: "Payments", href: "/dashboard/payments", icon: CreditCard },
   { label: "Refund", href: "/dashboard/refund", icon: RotateCcw },
